@@ -37,7 +37,7 @@ Drive a live Chromium tab from the shell. A **watcher** attaches to one tab (or 
 | IndexedDB | `argus storage idb ls app` · `argus storage idb get app <db> <store>` |
 | Reset to a first visit | `argus storage clear app --reload` (IndexedDB, local/session storage, cookies, caches, SW) |
 | Navigate | `argus goto app /checkout` · `argus reload app` (both settle by default) |
-| Multi-line script | `argus eval app --stdin <<'EOF'` … `EOF` (no scratch file) |
+| Multi-line script | `argus eval app --stdin <<'EOF'` … `EOF` (no scratch file; a top-level `return` works) |
 
 ## Verify A Change (canonical)
 

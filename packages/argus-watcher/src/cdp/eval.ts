@@ -1,5 +1,5 @@
 import type { EvalResponse } from '@vforsh/argus-core'
-import type { CdpSessionHandle } from './connection.js'
+import type { CdpSessionHandle, CdpTargetContext } from './connection.js'
 import { serializeRemoteObject } from './remoteObject.js'
 import { installScenarioBridge, type ScenarioBridgeServices, type ScenarioProgress } from './scenarioBridge.js'
 import { isCdpTimeoutError } from './health.js'
@@ -27,7 +27,7 @@ type RuntimeRemoteObject = {
 
 type RuntimeEvaluatePayload = {
 	result?: RuntimeRemoteObject
-	exceptionDetails?: { text?: string; exception?: unknown }
+	exceptionDetails?: { text?: string; exception?: unknown; stackTrace?: { callFrames?: unknown[] } }
 }
 
 /**
@@ -134,7 +134,11 @@ const wrapExpressionWithArgs = (expression: string, args: Record<string, string>
 }
 
 const evaluateAndAwaitRecord = async (session: CdpSessionHandle, options: EvalRequestOptions): Promise<EvalRecordResult> => {
-	const payload = await evaluateRawExpression(session, options)
+	const target = session.getTargetContext()
+	let payload = await evaluateRawExpression(session, options)
+	if (isTopLevelReturnError(payload, options) && sameTarget(target, session.getTargetContext())) {
+		payload = await evaluateRawExpression(session, { ...options, expression: wrapInAsyncFunction(options.expression) })
+	}
 	if (payload.exceptionDetails) {
 		return { response: formatExceptionResponse(payload), exception: true }
 	}
@@ -151,6 +155,35 @@ const evaluateAndAwaitRecord = async (session: CdpSessionHandle, options: EvalRe
 
 	return { record: awaitedPayload.result, exception: false }
 }
+
+/**
+ * Agents write function bodies (`const x = …; return x`) as eval input, and V8 rejects a top-level `return` with a
+ * SyntaxError. Retrying them as an async function body is safe only because a parse error means nothing ran.
+ * A SyntaxError thrown at runtime (`eval('return 1')` inside the expression) has the same description even with
+ * `Error.stackTraceLimit = 0`, but CDP still reports the frame that threw; a parse error has none. Scenario evals
+ * (replMode false) keep their own wrapper.
+ *
+ * Rejected: deciding up front with `Runtime.compileScript`. It compiles a classic script, where a top-level `await`
+ * fails before the parser reaches `return`, so the common `const r = await x; return r` would never be wrapped.
+ */
+const isTopLevelReturnError = (payload: RuntimeEvaluatePayload, options: EvalRequestOptions): boolean => {
+	if (options.replMode === false) return false
+	const details = payload.exceptionDetails
+	const exception = details?.exception as { description?: unknown } | undefined
+	return exception?.description === 'SyntaxError: Illegal return statement' && !details?.stackTrace?.callFrames?.length
+}
+
+/**
+ * The retry must run where the parse failed. An extension session resolves the selected frame on every send, so a
+ * frame switch between the two evaluates would run the body somewhere else; skip the retry and report the error.
+ */
+const sameTarget = (a: CdpTargetContext, b: CdpTargetContext): boolean => {
+	if (a.kind === 'page' || b.kind === 'page') return a.kind === b.kind
+	return a.frameId === b.frameId && a.executionContextId === b.executionContextId && a.sessionId === b.sessionId
+}
+
+/** Newlines keep a trailing `// comment` in the body from swallowing the closing brace. */
+const wrapInAsyncFunction = (expression: string): string => `(async () => {\n${expression}\n})()`
 
 const formatExceptionResponse = (payload: RuntimeEvaluatePayload): EvalResponse => ({
 	ok: true,
