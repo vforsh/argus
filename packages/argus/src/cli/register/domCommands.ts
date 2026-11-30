@@ -183,6 +183,26 @@ const addScriptCommand: ArgusCommandDefinition = {
 	},
 }
 
+/** `argus dom scroll`; also the hidden top-level `argus scroll` agents guess. */
+export const domScrollCommand: ArgusCommandDefinition = domSelectorCommand({
+	name: 'scroll',
+	alias: 'wheel',
+	description: 'Dispatch mouse wheel input (fires real wheel/scroll events)',
+	examples: [
+		'argus dom scroll app --by 0,300',
+		'argus dom wheel app --selector "input[type=number]" --by 0,-120',
+		'argus dom scroll app --selector ".panel" --by 0,200',
+		'argus dom scroll app --testid "feed" --by 0,500',
+		'argus dom scroll app --pos 400,300 --by 0,200',
+	],
+	textOption: textFilterOption,
+	options: [
+		{ flags: '--pos <x,y>', description: 'Viewport coordinates to scroll at (mutually exclusive with selector)' },
+		{ flags: '--by <dx,dy>', description: 'Scroll delta (positive y = scroll down)', required: true },
+	],
+	action: runDomScroll,
+})
+
 export const domCommands: readonly ArgusCommandDefinition[] = [
 	{
 		name: 'dom',
@@ -298,24 +318,7 @@ export const domCommands: readonly ArgusCommandDefinition[] = [
 				options: [{ flags: '--file <path...>', description: 'File path(s) to set on the input (repeatable)', required: true }],
 				action: runDomSetFile,
 			}),
-			domSelectorCommand({
-				name: 'scroll',
-				alias: 'wheel',
-				description: 'Dispatch mouse wheel input (fires real wheel/scroll events)',
-				examples: [
-					'argus dom scroll app --by 0,300',
-					'argus dom wheel app --selector "input[type=number]" --by 0,-120',
-					'argus dom scroll app --selector ".panel" --by 0,200',
-					'argus dom scroll app --testid "feed" --by 0,500',
-					'argus dom scroll app --pos 400,300 --by 0,200',
-				],
-				textOption: textFilterOption,
-				options: [
-					{ flags: '--pos <x,y>', description: 'Viewport coordinates to scroll at (mutually exclusive with selector)' },
-					{ flags: '--by <dx,dy>', description: 'Scroll delta (positive y = scroll down)', required: true },
-				],
-				action: runDomScroll,
-			}),
+			domScrollCommand,
 			domSelectorCommand({
 				name: 'scroll-to',
 				description: 'Scroll the viewport or elements into view / to a position',

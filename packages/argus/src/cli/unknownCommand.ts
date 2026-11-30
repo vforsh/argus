@@ -26,9 +26,9 @@ export const guardUnknownCommand = (program: Command, args: string[]): string[] 
 	const unknown = findUnknownCommand(program, args)
 	if (!unknown) return args
 
-	const nested = findNestedCommandPaths(program, unknown.name)
-	if (nested.length) {
-		program.error(`error: unknown command '${unknown.name}'\n(Did you mean ${nested.join(' or ')}?)`, {
+	const suggestions = [...(GUESSED_COMMANDS.get(unknown.name) ?? []), ...findNestedCommandPaths(program, unknown.name)]
+	if (suggestions.length) {
+		program.error(`error: unknown command '${unknown.name}'\n(Did you mean ${suggestions.join(' or ')}?)`, {
 			code: 'commander.unknownCommand',
 		})
 	}
@@ -37,6 +37,17 @@ export const guardUnknownCommand = (program: Command, args: string[]): string[] 
 	const masked = new Set(unknown.helpIndexes)
 	return args.filter((_, index) => !masked.has(index))
 }
+
+/**
+ * Verbs agents guess (seen in transcript audits) that argus spells differently and that are not worth an alias:
+ * the right command depends on what they meant, so the error names the candidates instead.
+ */
+const GUESSED_COMMANDS = new Map<string, readonly string[]>([
+	['mouse', ["'argus click --pos x,y'", "'argus hover'", "'argus drag'", "'argus scroll'"]],
+	['select', ["'argus fill' (sets a <select> value too)"]],
+	['type', ["'argus fill'", "'argus keydown'"]],
+	['watch', ["'argus start'", "'argus list'"]],
+])
 
 /**
  * Walk the arguments the way Commander dispatches them and return the first operand that should name a

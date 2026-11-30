@@ -246,7 +246,7 @@ export const createPluginLoader = async (program: Command, argv: readonly string
 		entries,
 	}
 
-	if (all.length === 0) return { prepare: async () => {} }
+	if (all.length === 0) return { prepare: async () => {}, advertisedCommands: () => new Set() }
 
 	const ctxBase: Omit<ArgusPluginContextV1, 'program' | 'host'> = {
 		apiVersion: ARGUS_PLUGIN_API_VERSION,
@@ -354,6 +354,7 @@ export const createPluginLoader = async (program: Command, argv: readonly string
 	}
 
 	return {
+		advertisedCommands: () => new Set(pending.flatMap(({ manifest }) => manifest?.commands ?? [])),
 		prepare: async (args) => {
 			lastPluginLoadReport.mode = isDiscoveryRequest(args) ? 'discovery' : 'inspection'
 			if (lastPluginLoadReport.mode === 'discovery') return
@@ -388,12 +389,15 @@ export const createPluginLoader = async (program: Command, argv: readonly string
 export type PluginLoader = {
 	/** Prepare registrations for one CLI argv or session command path; already loaded plugins are reused. */
 	prepare: (args: readonly string[]) => Promise<void>
+	/** Root names that discovered plugin manifests advertise, loaded or not (lazy plugins register on demand). */
+	advertisedCommands: () => ReadonlySet<string>
 }
 
 /** Discover and prepare the plugins used by a one-shot invocation. */
-export const registerPlugins = async (program: Command, argv: readonly string[] = process.argv.slice(2)): Promise<void> => {
+export const registerPlugins = async (program: Command, argv: readonly string[] = process.argv.slice(2)): Promise<PluginLoader> => {
 	const loader = await createPluginLoader(program, argv)
 	await loader.prepare(withoutPluginOptions(argv))
+	return loader
 }
 
 const withoutPluginOptions = (argv: readonly string[]): string[] => {

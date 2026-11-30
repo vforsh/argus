@@ -148,6 +148,7 @@ const initScriptCommand: ArgusCommandDefinition = {
 const emulationCommand: ArgusCommandDefinition = {
 	name: 'emulation',
 	alias: 'emu',
+	aliases: ['emulate', 'viewport'],
 	description: 'Device emulation controls (viewport, touch, user-agent)',
 	subcommands: [
 		{
@@ -369,7 +370,8 @@ export const pageCommands: readonly ArgusCommandDefinition[] = [
 					await runPageReload({ ...options, targetId })
 				},
 			},
-			gotoCommand,
+			// Help lists only the first alias (`goto|nav`), so the guessed spelling stays out of the listing.
+			{ ...gotoCommand, aliases: ['navigate'] },
 			{
 				name: 'back',
 				description: 'Go back in the session history',

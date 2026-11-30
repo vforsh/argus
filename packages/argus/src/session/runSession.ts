@@ -11,6 +11,7 @@ import { defineCommands } from '../cli/defineCommand.js'
 import { createProgram } from '../cli/program.js'
 import { dialogCommands } from '../cli/register/dialogCommands.js'
 import { coreProgramRegistrars } from '../cli/register/index.js'
+import { registerGuessedSpellings } from '../cli/register/guessedSpellings.js'
 import { createPluginLoader, type PluginLoader } from '../cli/plugins/registerPlugins.js'
 import { usageError } from '../cli/validation.js'
 import { createOutput, routeConsoleToStderr, type Output } from '../output/io.js'
@@ -289,6 +290,7 @@ export const buildSessionProgram = async (): Promise<{ program: Command; plugins
 	}
 	const plugins = await createPluginLoader(program)
 	await plugins.prepare(['session'])
+	registerGuessedSpellings(program, plugins.advertisedCommands())
 	return { program, plugins }
 }
 
