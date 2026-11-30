@@ -25,7 +25,7 @@ Drive a live Chromium tab from the shell. A **watcher** attaches to one tab (or 
 | Fresh isolated Chrome | `argus start --id app --url localhost:3000 --headless --profile temp --detach --json` |
 | Which watchers exist | `argus list` (`id · state · title · age`; `--verbose` for details) |
 | Read page values | `argus probe app url=location.href ready='!!window.app?.ready' n='document.querySelectorAll(".row").length'` |
-| Read a list of elements | `argus dom info app --selector ".row" --all --props text,rect,class,disabled,attr:data-id` |
+| Read a list of elements | `argus dom info app --selector ".row" --all --props text,rect,class,disabled,attr:data-id` (`--limit 20` for the first N) |
 | Click / type, then wait | `argus click app --testid save --settle` · `argus fill app --selector "#q" "hi" --until "<expr>"` |
 | Wait for state | `argus wait app --global appctl.ready` · `--gone ".spinner"` · `--idle` |
 | Wait, then read | `argus probe app score=app.score --until 'window.app?.ready'` (also `eval`, `dom info`, `screenshot`, `logs`, `net`) |

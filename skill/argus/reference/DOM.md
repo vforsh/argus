@@ -26,7 +26,7 @@ argus dom info app --testid save --props disabled,visible,text     # one element
 
 - `--props`: `text` (whitespace-collapsed), `value`, `class`, `id`, `tag`, `disabled`, `checked`, `href`, `rect` (`{x,y,w,h}` integers), `visible`, `html` (outerHTML), any other element property by name (`scrollTop`, `naturalWidth`, `dataset`), `style:<prop>` (computed; `fontSize` or `font-size`), `attr:<name>`.
 - `--pick <expr>`: an expression with `el` and `index` in scope; one row per element, a throw becomes that row's `{"__error"}`. Exclusive with `--props`.
-- Human output: one JSON row per line. `--json`: `{ ok, matches, rows }`. Selection matches plain `dom info`: `--selector`/`--testid`, `--text` (trimmed text, exact or `/regex/`), `--all` (else >1 match exits 1). `--ref` is not accepted with these flags; use a selector.
+- Human output: one JSON row per line. `--json`: `{ ok, matches, rows }`. Selection matches plain `dom info`: `--selector`/`--testid`, `--text` (trimmed text, exact or `/regex/`), `--all` (else >1 match exits 1), `--limit N` (first N rows, implies `--all`; `matches` still counts all). `--ref` is not accepted with these flags; use a selector.
 
 ## Discovery
 

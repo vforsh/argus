@@ -13,6 +13,8 @@ export type FetchDomInfoOptions = {
 	all?: boolean
 	outerHtmlMaxChars?: number
 	text?: string
+	/** Describe only the first N matches (two CDP calls each); `matches` still counts all. */
+	limit?: number
 }
 
 /**
@@ -43,7 +45,7 @@ export const fetchDomInfoBySelector = async (
 
 	const elements: DomElementInfo[] = []
 
-	for (const handle of handles) {
+	for (const handle of handles.slice(0, options.limit)) {
 		const descriptor = toDomNodeDescriptor(handle)
 		const describeResult = await session.sendAndWait('DOM.describeNode', {
 			...descriptor,

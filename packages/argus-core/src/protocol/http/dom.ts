@@ -108,6 +108,8 @@ export type DomInfoRequest = DomElementTarget & {
 	outerHtmlMaxChars?: number
 	/** Filter elements by trimmed textContent. Plain string = exact match. /regex/flags = regex test. */
 	text?: string
+	/** Describe only the first N matches; `matches` still counts all of them. Older watchers ignore it. */
+	limit?: number
 }
 
 /**
@@ -460,6 +462,7 @@ export const domInfoRequestSchema = defineProtocolSchema<DomInfoRequest>((value)
 	const fields = readFields(value as Record<string, unknown>, {
 		...domTargetReaders,
 		outerHtmlMaxChars: (source, key) => optionalInteger(source, key, { min: 0 }),
+		limit: (source, key) => optionalInteger(source, key, { min: 1 }),
 	})
 	if (!fields.ok) return fields
 

@@ -32,6 +32,8 @@ export type DomInfoRowsOptions = PreReadWaitFlags & {
 	props?: string
 	pick?: string
 	json?: boolean
+	/** Parsed `--limit`: rows for the first N matches; `matches` still counts them all. */
+	limit?: number
 }
 
 type RowsReply = { matches: number; rows: unknown[] }
@@ -131,7 +133,7 @@ const buildRowsPlan = (options: DomInfoRowsOptions, output: Output): RowsPlan | 
 	})
 	if (!${options.all === true} && matched.length > 1) return { matches: matched.length, rows: [] }
 	${PAGE_DESCRIBE_ERROR}
-	return { matches: matched.length, rows: matched.map((el, index) => { try { return toRow(el, index) } catch (error) { return { __error: describe(error) } } }) }
+	return { matches: matched.length, rows: matched.slice(0, ${options.limit ?? 'undefined'}).map((el, index) => { try { return toRow(el, index) } catch (error) { return { __error: describe(error) } } }) }
 })(${row})`
 	return { selector, script }
 }

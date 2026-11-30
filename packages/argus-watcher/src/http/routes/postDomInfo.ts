@@ -17,6 +17,7 @@ export const route = defineJsonRoute<DomInfoRequest, DomInfoResponse>({
 			all,
 			outerHtmlMaxChars: payload.outerHtmlMaxChars,
 			text: payload.text,
+			limit: payload.limit,
 		})
 
 		if (!all && response.matches > 1) {

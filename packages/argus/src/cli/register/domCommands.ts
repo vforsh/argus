@@ -212,6 +212,7 @@ export const domCommands: readonly ArgusCommandDefinition[] = [
 				allowRef: true,
 				examples: [
 					'argus dom info app --selector ".item" --all --props text,rect,attr:data-id,style:opacity',
+					'argus dom info app --selector "li" --limit 20 --props text,visible',
 					'argus dom info app --selector ".row" --all --pick \'({ id: el.dataset.id, w: el.offsetWidth })\' --json',
 					'argus dom info app --testid save --props disabled,visible,text',
 					'argus dom info app --selector "body"',
@@ -228,6 +229,7 @@ export const domCommands: readonly ArgusCommandDefinition[] = [
 					},
 					{ flags: '--pick <expr>', description: 'One row per element from this expression (`el`, `index` in scope); exclusive with --props' },
 					{ flags: '--outer-html-max <n>', description: 'Max characters for outerHTML (default: 50000)' },
+					{ flags: '--limit <n>', description: 'Only the first N matches (implies --all); `matches` still counts them all' },
 				],
 				action: runDomInfo,
 			}),
