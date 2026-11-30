@@ -1,5 +1,5 @@
 import { createAuthStateOriginUrl, type AuthStateSnapshot } from '@vforsh/argus-core'
-import type { PageConsoleLogging, WatcherLifecycle } from '@vforsh/argus-core'
+import { VISIBILITY_POLICIES, type PageConsoleLogging, type VisibilityPolicy, type WatcherLifecycle } from '@vforsh/argus-core'
 import type { WatcherHandle } from '@vforsh/argus-watcher'
 import { requestAuthStateSnapshot } from './auth.js'
 import { launchChrome, type LaunchChromeResult } from './chromeStart.js'
@@ -11,6 +11,7 @@ import { startManagedWatcher } from './watcherSession.js'
 import { resolveStartViewport, type StartViewportOptions } from './startViewport.js'
 import { waitForStartReady } from './startReadiness.js'
 import { announceDetachedStart, startDetached } from './startDetached.js'
+import { requestVisibility } from './visibility.js'
 
 export type StartOptions = StartViewportOptions & WatcherLifecycleFlags & {
 	id: string
@@ -31,6 +32,8 @@ export type StartOptions = StartViewportOptions & WatcherLifecycleFlags & {
 	inject?: WatcherInjectConfig
 	artifacts?: string
 	pageConsoleLogging?: PageConsoleLogging
+	/** Hold the attached page shown once ready, like `page show --policy` (spelling shared with `ext bind --visibility`). */
+	visibility?: string
 }
 
 /** Coordinates returned only after the launched browser and watcher are ready. */
@@ -50,6 +53,8 @@ export type StartResult = {
 	lifecycle?: WatcherLifecycle
 	/** Persistent stderr log for a detached launcher. */
 	launcherLog?: string
+	/** Shown-lock policy applied by `--visibility`; absent without the flag. */
+	visibility?: VisibilityPolicy
 }
 
 /** Start a managed browser session, releasing a detached startup channel on every failure path. */
@@ -82,6 +87,14 @@ const runStartSession = async (options: StartOptions): Promise<void> => {
 
 	const lifecycle = resolveWatcherLifecycle(options, output)
 	if (!lifecycle) return
+
+	// An explicit empty value is a usage error, not "no flag".
+	const visibility = options.visibility?.trim()
+	if (visibility !== undefined && !isVisibilityPolicy(visibility)) {
+		output.writeWarn(`--visibility must be one of: ${VISIBILITY_POLICIES.join(', ')}`)
+		process.exitCode = 2
+		return
+	}
 
 	if (options.detach && !process.send) {
 		try {
@@ -210,6 +223,7 @@ const runStartSession = async (options: StartOptions): Promise<void> => {
 	}
 	try {
 		await waitForStartReady(handle, viewport !== undefined)
+		if (visibility) await showStartedPage(handle, visibility)
 	} catch (error) {
 		output.writeWarn(formatError(error))
 		process.exitCode = 1
@@ -232,6 +246,9 @@ const runStartSession = async (options: StartOptions): Promise<void> => {
 	}
 	if (options.userAgent !== undefined) {
 		result.userAgentOverride = true
+	}
+	if (visibility) {
+		result.visibility = visibility
 	}
 
 	if (options.detach) {
@@ -267,6 +284,19 @@ const runStartSession = async (options: StartOptions): Promise<void> => {
 	}
 
 	await closed
+}
+
+const isVisibilityPolicy = (value: string): value is VisibilityPolicy => (VISIBILITY_POLICIES as readonly string[]).includes(value)
+
+/**
+ * Apply `--visibility` through the same checked path as `page show --policy`. A refusal fails the start, and so
+ * does a page that detached after readiness: the watcher then only records the desired lock, and start must not
+ * announce a lock that is not in effect.
+ */
+const showStartedPage = async (handle: WatcherHandle, policy: VisibilityPolicy): Promise<void> => {
+	const shown = await requestVisibility(handle.watcher, { action: 'show', policy })
+	if (!shown.ok) throw new Error(`--visibility ${policy}: ${shown.error.message}`)
+	if (!shown.attached || shown.state !== 'shown') throw new Error(`--visibility ${policy}: the page detached before the lock applied; retry start`)
 }
 
 const writeStartResult = (result: StartResult, options: StartOptions): void => {

@@ -65,6 +65,10 @@ export const quickAccessCommands: readonly ArgusCommandDefinition[] = [
 			{ flags: '--origin <origin>', description: 'Match against URL origin only (protocol + host + port)' },
 			{ flags: '--target <targetId>', description: 'Connect to a specific target by its Chrome target ID' },
 			{ flags: '--parent <pattern>', description: 'Filter by parent target URL pattern' },
+			{
+				flags: '--visibility <policy>',
+				description: 'Hold the page shown once attached: foreground (may raise its window) or background (never activates it)',
+			},
 			{ flags: '--no-page-indicator', description: 'Disable the in-page watcher indicator' },
 			{ flags: '--inject <path>', description: 'Path to JavaScript file to inject on watcher attach' },
 			{ flags: '--artifacts <dir>', description: 'Artifacts base directory' },
@@ -84,6 +88,7 @@ export const quickAccessCommands: readonly ArgusCommandDefinition[] = [
 			'argus start --id game --url localhost:3000 --headless --profile temp --detach --width 900 --height 1250 --dpr 2 --json',
 			'argus start --id app --url https://example.com --headless --user-agent regular-chrome',
 			'argus start --id app --url localhost:3000 --no-mute',
+			'argus start --id game --url localhost:3000 --headless --profile temp --detach --visibility foreground',
 			'argus start --id app --url localhost:3000 --inject ./debug.js',
 			'argus start --id app --url localhost:3000 --json',
 		],
