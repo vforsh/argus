@@ -75,9 +75,10 @@ argus fill app --ref e7 --value "Bob"
 argus fill app --selector "#desc" --value-file ./description.txt
 echo "hello" | argus fill app --selector "#input" --value-stdin      # or "-" as the value
 argus fill app --selector "input[type=text]" --all "reset"
+argus fill app --testid name.input "Bob"             # custom element (<wa-input>, <sl-input>): fills the control in its open shadow root
 ```
 
-Targets `input`, `textarea`, and `contenteditable`; fires `input`/`change` like a user edit.
+Targets `input`, `textarea`, `select`, and `contenteditable`; fires `input`/`change` like a user edit. A custom element is filled through the first such control in its open shadow root (events are `composed`, so the host hears them), else through its own `value` property; anything else fails with `target <x> is not fillable` / `… custom element without a fillable control`.
 
 ## Keyboard
 

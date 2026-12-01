@@ -130,41 +130,61 @@ export const modifyElements = (session: CdpSessionHandle, options: ModifyElement
  * Browser-context function that sets the element value using the native
  * prototype setter (to bypass React/Vue/Angular property wrappers) and
  * dispatches input + change events so framework change detection fires.
+ *
+ * A custom element (e.g. Web Awesome `<wa-input>`) is not an `HTMLInputElement`, so the native
+ * setter throws `Illegal invocation` on it. Its real control lives in its open shadow root: fill that
+ * one with composed events so the host hears them. A custom element without one but with its own
+ * `value` property gets that property set. Returns an error message instead of throwing, so the
+ * caller reports it without a page stack.
  */
 const FILL_FUNCTION = `function(value) {
+	var NATIVE = { INPUT: HTMLInputElement, TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement };
+	var CONTROL = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+	var fire = function(target) {
+		target.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+		target.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+	};
+	var fillNative = function(target) {
+		target.focus();
+		if (target.isContentEditable) {
+			target.textContent = value;
+		} else {
+			Object.getOwnPropertyDescriptor(NATIVE[target.tagName].prototype, 'value').set.call(target, value);
+		}
+		fire(target);
+	};
 	var el = this;
-	el.focus();
-	if (el.isContentEditable) {
-		el.textContent = value;
-		el.dispatchEvent(new Event('input', { bubbles: true }));
-		el.dispatchEvent(new Event('change', { bubbles: true }));
-		return;
+	if (NATIVE[el.tagName] || el.isContentEditable) {
+		fillNative(el);
+		return null;
 	}
-	var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
-		: el.tagName === 'SELECT' ? HTMLSelectElement.prototype
-		: HTMLInputElement.prototype;
-	var nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value');
-	if (nativeSetter && nativeSetter.set) {
-		nativeSetter.set.call(el, value);
-	} else {
+	var inner = el.shadowRoot && el.shadowRoot.querySelector(CONTROL);
+	if (inner) {
+		fillNative(inner);
+		return null;
+	}
+	var tag = '<' + el.tagName.toLowerCase() + '>';
+	if (el.tagName.indexOf('-') === -1) {
+		return 'target ' + tag + ' is not fillable: use an input, textarea, select, contenteditable element, or a custom element wrapping one';
+	}
+	if ('value' in el) {
+		el.focus();
 		el.value = value;
+		fire(el);
+		return null;
 	}
-	el.dispatchEvent(new Event('input', { bubbles: true }));
-	el.dispatchEvent(new Event('change', { bubbles: true }));
+	return 'target ' + tag + ' is a custom element without a fillable control (no input, textarea, select or contenteditable in an open shadow root, and no value property)';
 }`
 
 /** Fill pre-resolved nodes with a value. Skips selector resolution. */
 export const fillResolvedNodes = async (session: CdpSessionHandle, handles: DomNodeHandle[], value: string): Promise<number> => {
 	for (const handle of handles) {
-		await callFunctionOnNode(session, toDomNodeDescriptor(handle), { code: FILL_FUNCTION, args: [{ value }] })
+		const error = await callFunctionOnNode<string | null>(session, toDomNodeDescriptor(handle), { code: FILL_FUNCTION, args: [{ value }] })
+		if (error) throw new Error(error)
 	}
 
 	return handles.length
 }
-
-/** Fill input/textarea/contenteditable element(s) matching a CSS selector. */
-export const fillElements = (session: CdpSessionHandle, options: MutationTarget & { value: string }): Promise<MutationResult> =>
-	mutateWithPageFunction(session, options, { code: FILL_FUNCTION, args: [{ value: options.value }] })
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Insert

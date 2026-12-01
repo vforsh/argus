@@ -7,7 +7,6 @@ export { fetchDomInfoBySelector } from './dom/info.js'
 export type { FetchDomInfoOptions } from './dom/info.js'
 
 export {
-	fillElements,
 	fillResolvedNodes,
 	insertAdjacentHtml,
 	modifyElements,
