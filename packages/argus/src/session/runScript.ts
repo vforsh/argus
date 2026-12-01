@@ -91,7 +91,7 @@ export const runScript = async (id: string | undefined, options: RunScriptOption
 					defaultTimeoutMs: STEP_TIMEOUT_MS,
 					ownsProcessExitCode: true,
 				})
-				const report = toReport(step, response)
+				const report = toReport(step, explainExpressionArity(split, response))
 				reports.push(report)
 				if (!output.json) output.writeHuman(formatStep(report))
 				if (!response.ok && response.error.code === 'session_request_timeout') {
@@ -287,7 +287,7 @@ const splitCommand = (program: Command, tokens: readonly string[]): SplitCommand
 const splitRawExpression = (split: SplitCommand, line: string, watcherId: string): string[] | null => {
 	const { command, commandTokens } = split
 	if (!command || commandTokens == null) return null
-	if (command.registeredArguments.map((argument) => argument.name()).join(' ') !== 'id expression') return null
+	if (!takesOneExpression(command)) return null
 	const allowed = split.argv[0] === watcherId ? 2 : 1
 	if (countPositionals(command, split.argv) <= allowed) return null
 
@@ -304,6 +304,20 @@ const splitRawExpression = (split: SplitCommand, line: string, watcherId: string
 
 	const expression = line.slice(expressionTokens[0]!.start, expressionTokens.at(-1)!.end)
 	return [...prefix, expression, ...flags.map((token) => token.value)]
+}
+
+/** Whether the command's arguments are exactly `[id] [expression]` (`eval`, `eval-until`/`wait`). */
+const takesOneExpression = (command: Command): boolean => command.registeredArguments.map((argument) => argument.name()).join(' ') === 'id expression'
+
+/**
+ * Replace Commander's "too many arguments" for a line {@link splitRawExpression} could not join (a stray
+ * word after the flags, an undeclared flag) with the spelling that works, so the retry is not a guess.
+ */
+const explainExpressionArity = (split: SplitCommand, response: SessionResponse): SessionResponse => {
+	if (response.ok || !split.command || !takesOneExpression(split.command) || !/too many arguments/.test(response.error.message)) return response
+	const words = countPositionals(split.command, split.argv)
+	const message = `${split.cmd} expects one quoted expression; got ${words} words. Use: -e '${split.cmd} "<expr>" --timeout 40s' (flags after the expression, nothing after the flags)`
+	return { ...response, error: { ...response.error, message } }
 }
 
 /** An unquoted `-x` / `--name` word; `-1` stays an operand. */
