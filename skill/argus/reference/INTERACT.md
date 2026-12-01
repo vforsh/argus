@@ -25,12 +25,12 @@ Two post-action waits replace `sleep`: `--until <expr>` asserts a state (a miss 
 
 ### `--settle`
 
-After the action: the document is `complete` (never the one a navigation left), no request has been open for 500ms (counted from the action at the earliest; streams and requests open >10s are ignored), then the page's optional `window.__argus.settle()` hook resolves to anything but `false`, then two animation frames. `goto`, `reload` and a cross-document `page back/forward` settle by default (unless `--wait domcontentloaded|none` asked to return before load); `--no-settle` skips it. `--settle-timeout` (default 10s) bounds the whole wait. A page that never settles prints `settle: network still busy (2 open requests) after 10s; continuing` and still exits 0; JSON adds `settle: { settled, elapsedMs, network: "quiet"|"busy"|"unknown"|"unsupported", pending?, page: "ready"|"loading"|"busy" }`. `unsupported` means the watcher predates `GET /net/activity` (restart it on the current build) or runs with net capture off; the other phases still apply. `unknown`: the activity probe kept failing, so quiet was never confirmed (not settled).
+After the action: the document is `complete` (never the one a navigation left), no request has been open for 500ms (counted from the action at the earliest; streams and requests open >10s are ignored), then the page's optional `window.__argus.settle()` hook resolves to anything but `false`, then two animation frames. `goto`, `reload` and a cross-document `page back/forward` settle by default (unless `--wait domcontentloaded|none` asked to return before load); `--no-settle` skips it but still waits for the new document to parse (its inline scripts ran), so a next step cannot hit the old page or a half-built one. `--settle-timeout` (default 10s) bounds the whole wait. A page that never settles prints `settle: network still busy (2 open requests) after 10s; continuing` and still exits 0; JSON adds `settle: { settled, elapsedMs, network: "quiet"|"busy"|"unknown"|"unsupported", pending?, page: "ready"|"loading"|"busy" }`. `unsupported` means the watcher predates `GET /net/activity` (restart it on the current build) or runs with net capture off; the other phases still apply. `unknown`: the activity probe kept failing, so quiet was never confirmed (not settled).
 
 ```bash
 argus click app --testid save --settle
 argus goto app /checkout                     # settles by default
-argus reload app --no-settle                 # return as soon as the reload is acknowledged
+argus reload app --no-settle                 # return once the new document is parsed, before load
 ```
 
 Apps with their own idle notion (animations, an internal queue) register it once, so every `--settle` and `wait --settle` honors it:

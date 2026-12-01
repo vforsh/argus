@@ -18,7 +18,7 @@ import {
 	waitForCondition,
 	type UntilFlags,
 } from '../commands/conditionWait.js'
-import { describeSettleMiss, parseSettleFlags, settlePage, type SettleFlags } from '../commands/settle.js'
+import { NEW_DOCUMENT_MISS, describeSettleMiss, parseSettleFlags, settlePage, waitForNewDocument, type SettleFlags } from '../commands/settle.js'
 import { hasPreReadWait, parsePreReadWaitFlags, runPreReadWait, type PreReadWaitFlags } from '../commands/preReadWait.js'
 import {
 	resolveWatcherOrExit,
@@ -219,8 +219,13 @@ const runWatcherCommand = async <
 	const waitedForLoad = actionFlags.wait === undefined || actionFlags.wait === 'load'
 	const settlePlan = (actionFlags.settle ?? (navigatedFrom !== undefined && waitedForLoad)) ? settleBudget : undefined
 	const settled = settlePlan ? await settlePage(result.watcher, settlePlan, Date.now(), navigatedFrom) : undefined
+	// Not settling still waits for the new document to exist, unless the caller asked for no wait at all.
+	const parsed =
+		!settlePlan && navigatedFrom !== undefined && actionFlags.wait !== 'none' ? await waitForNewDocument(result.watcher, navigatedFrom) : undefined
+	if (parsed && !parsed.matched) output.writeWarn(`${NEW_DOCUMENT_MISS}; continuing`)
 
-	const outcome = until ? await waitForCondition(result.watcher, until, settled?.page === 'ready' ? undefined : navigatedFrom) : undefined
+	const pastNavigation = settled?.page === 'ready' || parsed?.matched === true
+	const outcome = until ? await waitForCondition(result.watcher, until, pastNavigation ? undefined : navigatedFrom) : undefined
 	// A missed condition still reports the action: it did happen, so a retry would repeat it.
 	const missed = until && outcome && !outcome.matched ? describeUntilMiss(until, outcome) : undefined
 	if (missed) setExitCode(1)

@@ -107,6 +107,18 @@ export const settlePage = async (
 	return finish({ ...network, page: hook.matched ? 'ready' : 'busy' })
 }
 
+/**
+ * What a navigation waits for when it does not settle (`--no-settle`): the new document committed and
+ * parsed, so its inline scripts ran. Without it, `reload --no-settle` answered while the old page still
+ * ran and the next step hit the new one before its first script (`appctl is not defined`, 12 agent calls
+ * in one week). Load, network quiet and the app hook stay skipped.
+ */
+export const waitForNewDocument = (watcher: Pick<WatcherRecord, 'id' | 'host' | 'port'>, navigatedFrom: string) =>
+	waitForCondition(watcher, { expression: "document.readyState !== 'loading'", timeoutMs: DEFAULT_SETTLE_TIMEOUT_MS }, navigatedFrom)
+
+/** Human note for a new document that never finished parsing. */
+export const NEW_DOCUMENT_MISS = `new document not parsed after ${formatSeconds(DEFAULT_SETTLE_TIMEOUT_MS)}; the next step may run before its scripts`
+
 const waitForNetworkQuiet = async (
 	watcher: Pick<WatcherRecord, 'host' | 'port'>,
 	deadline: number,
