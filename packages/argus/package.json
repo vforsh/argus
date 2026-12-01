@@ -1,6 +1,6 @@
 {
 	"name": "@vforsh/argus",
-	"version": "0.5.42",
+	"version": "0.5.43",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/vforsh/argus.git",
@@ -36,7 +36,7 @@
 		"@vforsh/argus-client": "^0.5.8",
 		"@vforsh/argus-core": "^0.5.25",
 		"@vforsh/argus-plugin-api": "^0.5.3",
-		"@vforsh/argus-watcher": "^0.5.32",
+		"@vforsh/argus-watcher": "^0.5.33",
 		"commander": "14.0.2",
 		"esbuild": "0.25.12",
 		"oxfmt": "0.72.0"
