@@ -102,8 +102,9 @@ export const applyFrameEvent = (table: FrameTable, sessionId: string | null, met
 	}
 
 	if (method === 'Page.frameDetached' && params) {
-		const frame = params as { frameId?: string }
-		if (!frame.frameId) {
+		const frame = params as { frameId?: string; reason?: string }
+		// A `swap` hands the frame to an out-of-process child session; the frame itself lives on.
+		if (!frame.frameId || frame.reason === 'swap') {
 			return false
 		}
 

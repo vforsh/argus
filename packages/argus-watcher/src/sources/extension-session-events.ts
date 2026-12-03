@@ -150,8 +150,10 @@ export const registerExtensionSessionEventHandlers = ({
 	})
 
 	session.handle.onEvent('Page.frameDetached', (params) => {
-		const record = params as { frameId?: string }
-		if (!record.frameId) {
+		const record = params as { frameId?: string; reason?: string }
+		// `swap`: the frame moved to its own process (an OOPIF session now owns it), it did not go away.
+		// Dropping it here un-resolved an iframe selection right as the reloaded iframe started its boot requests.
+		if (!record.frameId || record.reason === 'swap') {
 			return
 		}
 		removeFrame(session.tabId, record.frameId)
