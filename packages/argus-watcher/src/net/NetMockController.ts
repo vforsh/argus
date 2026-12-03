@@ -14,6 +14,7 @@ import type {
 	ErrorDetail,
 } from '@vforsh/argus-core'
 import { NetMockInterception, type NetMockInterceptionBinding, type NetMockPausedRequest } from './NetMockInterception.js'
+import { resolveNetMockBody, type NetMockResolvedBody, type NetMockServedBody } from './NetMockBodies.js'
 import { getErrorCode } from '../errors.js'
 import { formatError } from '@vforsh/argus-core'
 import { delay } from '@vforsh/argus-core'
@@ -21,6 +22,8 @@ import { delay } from '@vforsh/argus-core'
 type InternalRule = NetMockRule & {
 	/** Compiled URL matcher, built once when the rule is added. */
 	urlRegex: RegExp
+	/** Stub body of a `fulfill` rule, read once when the rule was added. */
+	resolvedBody: NetMockResolvedBody | null
 }
 
 /** Response-stage actions waiting for their request's response; bounded because canceled requests never resolve. */
@@ -54,6 +57,18 @@ export type NetMockController = {
 	onTargetChanged: () => Promise<void>
 	/** Mark interception as inactive after the target detached. */
 	onDetach: () => void
+	/** Origin of the watcher's own HTTP server, which serves bodies too large to fulfill directly. */
+	setBodyServerOrigin: (origin: string) => void
+	/** Stub body behind a served-body token; null when no rule owns it. */
+	getServedBody: (token: string) => NetMockServedBody | null
+}
+
+export type NetMockControllerOptions = {
+	/**
+	 * Bodies larger than this are served from the watcher's loopback endpoint instead of sent
+	 * through `Fetch.fulfillRequest`. Extension mode sets it below the native-messaging message cap.
+	 */
+	maxFulfillBodyBytes?: number
 }
 
 const PAGE_RULE_ON_IFRAME_WARNINGS = {
@@ -62,7 +77,9 @@ const PAGE_RULE_ON_IFRAME_WARNINGS = {
 		'This watcher has an iframe selected, but the rule is page-scoped, so it matches requests from every frame of the page. Use --scope selected to mock only the iframe.',
 } as const
 
-export const createNetMockController = (): NetMockController => {
+export const createNetMockController = (options: NetMockControllerOptions = {}): NetMockController => {
+	const maxFulfillBodyBytes = options.maxFulfillBodyBytes ?? Number.POSITIVE_INFINITY
+	let bodyServerOrigin: string | null = null
 	let lastError: ErrorDetail | null = null
 	let nextRuleId = 1
 	const rules: InternalRule[] = []
@@ -116,6 +133,11 @@ export const createNetMockController = (): NetMockController => {
 			await sendAction(paused, 'Fetch.failRequest', { requestId: paused.requestId, errorReason: action.reason })
 			return
 		}
+		if (action.kind === 'fulfill' && rule.resolvedBody?.servedUrl) {
+			// Too large for one fulfill message: let Chrome fetch it from the watcher under the original URL.
+			await sendAction(paused, 'Fetch.continueRequest', { requestId: paused.requestId, url: rule.resolvedBody.servedUrl })
+			return
+		}
 		if (action.kind === 'fulfill') {
 			const fulfillParams: CdpParams<'Fetch.fulfillRequest'> = {
 				requestId: paused.requestId,
@@ -126,8 +148,8 @@ export const createNetMockController = (): NetMockController => {
 			if (action.headers && action.headers.length > 0) {
 				fulfillParams.responseHeaders = action.headers
 			}
-			if (action.bodyBase64 != null) {
-				fulfillParams.body = action.bodyBase64
+			if (rule.resolvedBody?.base64 != null) {
+				fulfillParams.body = rule.resolvedBody.base64
 			}
 			await sendAction(paused, 'Fetch.fulfillRequest', fulfillParams)
 			return
@@ -237,6 +259,8 @@ export const createNetMockController = (): NetMockController => {
 		const selectedChildFrame = interception.describeSelectedChildFrame()
 		const scope: NetMockScope = input.scope ?? (selectedChildFrame ? 'selected' : 'page')
 		const warning = scope === 'page' && selectedChildFrame ? PAGE_RULE_ON_IFRAME_WARNINGS[selectedChildFrame] : null
+		// Throws NetMockBodyError (answered as 400) before the rule exists, so a bad body installs nothing.
+		const resolvedBody = input.action.kind === 'fulfill' ? await resolveNetMockBody(input.action, { maxFulfillBytes: maxFulfillBodyBytes, bodyServerOrigin }) : null
 		const rule: InternalRule = {
 			id: nextRuleId++,
 			scope,
@@ -247,6 +271,7 @@ export const createNetMockController = (): NetMockController => {
 			hits: 0,
 			createdAt: Date.now(),
 			urlRegex: compileUrlPattern(input.match.url),
+			resolvedBody,
 		}
 		rules.push(rule)
 
@@ -302,7 +327,19 @@ export const createNetMockController = (): NetMockController => {
 		interception.onDetach()
 	}
 
-	return { bind, getStatus, addRule, removeRule, clearRules, onAttach, onTargetChanged, onDetach }
+	const setBodyServerOrigin = (origin: string): void => {
+		bodyServerOrigin = origin
+	}
+
+	const getServedBody = (token: string): NetMockServedBody | null => {
+		const rule = rules.find((candidate) => candidate.resolvedBody?.servedToken === token)
+		if (!rule?.resolvedBody || rule.action.kind !== 'fulfill') {
+			return null
+		}
+		return { status: rule.action.status, headers: rule.action.headers ?? [], data: rule.resolvedBody.data }
+	}
+
+	return { bind, getStatus, addRule, removeRule, clearRules, onAttach, onTargetChanged, onDetach, setBodyServerOrigin, getServedBody }
 }
 
 const pendingResponseKey = (request: NetMockPausedRequest): string => `${request.sessionId ?? 'page'}:${request.requestId}`
@@ -409,10 +446,21 @@ const toPublicRule = (rule: InternalRule): NetMockRule => ({
 	id: rule.id,
 	scope: rule.scope ?? 'page',
 	match: rule.match,
-	action: rule.action,
+	action: toPublicAction(rule),
 	delayMs: rule.delayMs,
 	times: rule.times,
 	hits: rule.hits,
 	createdAt: rule.createdAt,
+	body: rule.resolvedBody?.info,
 })
+
+/** Echo inline bodies the watcher fulfills directly; file and served bodies are summarized by `body` instead. */
+const toPublicAction = (rule: InternalRule): NetMockAction => {
+	const body = rule.resolvedBody?.info
+	if (rule.action.kind !== 'fulfill' || !body || (body.source === 'inline' && body.delivery === 'fulfill')) {
+		return rule.action
+	}
+	const { bodyBase64: _inline, ...action } = rule.action
+	return action
+}
 

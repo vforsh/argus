@@ -110,7 +110,10 @@ const netMockCommand: ArgusCommandDefinition = {
 				{ flags: '--fail <reason>', description: 'Abort with a network error (TimedOut, ConnectionRefused, ...)' },
 				{ flags: '--status <code>', description: 'Stub a response with this HTTP status (default 200 when a body is given)' },
 				{ flags: '--body <value>', description: 'Stub response body (inline string, or - for stdin)' },
-				{ flags: '--body-file <path>', description: 'Stub response body from file' },
+				{
+					flags: '--body-file <path>',
+					description: 'Stub response body from file (up to 128 MB; the watcher reads it once when the rule is added)',
+				},
 				{
 					flags: '--header <header>',
 					description: 'Stub response header "Name: value" (repeatable)',

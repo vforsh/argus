@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type {
 	NetMockAction,
@@ -12,7 +12,7 @@ import type {
 	NetMockScope,
 	NetMockStatusResponse,
 } from '@vforsh/argus-core'
-import { NET_MOCK_FAIL_REASONS } from '@vforsh/argus-core'
+import { NET_MOCK_FAIL_REASONS, NET_MOCK_MAX_BODY_BYTES } from '@vforsh/argus-core'
 import { defineWatcherCommand } from '../cli/defineWatcherCommand.js'
 import { formatError } from '../cli/parse.js'
 import type { Output } from '../output/io.js'
@@ -59,8 +59,12 @@ export const runNetMockAdd = defineWatcherCommand<NetMockAddOptions, NetMockAddR
 		}
 		return { path: '/net/mock/add', method: 'POST', body, timeoutMs: TIMEOUT_WRITE_MS }
 	},
-	formatHuman: (response, { output }) => {
+	formatHuman: (response, { output, options }) => {
 		const summary = describeRule(response.rule)
+		if (options.bodyFile != null && response.rule.body == null) {
+			output.writeWarn('Warning: this watcher predates --body-file paths and installed the rule without a body. Restart the watcher, then add the rule again.')
+			process.exitCode = 1
+		}
 		if (response.warning) {
 			output.writeWarn(`Warning: ${response.warning}`)
 		}
@@ -225,8 +229,10 @@ const buildAction = async (
 		if (headers.length > 0) {
 			action.headers = headers
 		}
-		if (body) {
+		if (body?.kind === 'inline') {
 			action.bodyBase64 = body.base64
+		} else if (body?.kind === 'file') {
+			action.bodyFile = body.path
 		}
 		return action
 	}
@@ -331,7 +337,19 @@ const resolvePatchJson = async (options: NetMockAddOptions, output: Output): Pro
 
 const INVALID_BODY = Symbol('invalid-body')
 
-type ResolvedBody = { base64: string; contentType: string }
+/**
+ * A file body travels as its absolute path: the watcher runs on this machine and reads it itself, so
+ * a multi-megabyte bundle never has to fit in one JSON request.
+ */
+type ResolvedBody = { kind: 'inline'; base64: string; contentType: string } | { kind: 'file'; path: string; contentType: string }
+
+/** Files up to this size are sniffed for JSON when the extension does not name a content type. */
+const SNIFF_MAX_BYTES = 1_000_000
+
+const LARGE_BODY_HINT = 'Serve it from a local HTTP server and use --rewrite-host "http://127.0.0.1:<port>" instead.'
+
+const formatBodyLimit = (bytes: number, label: string): string =>
+	`${label} is ${bytes.toLocaleString('en-US')} bytes; net mock bodies are limited to ${NET_MOCK_MAX_BODY_BYTES.toLocaleString('en-US')} bytes. ${LARGE_BODY_HINT}`
 
 /** Resolve the fulfill body from --body (inline or `-` for stdin) or --body-file. */
 const resolveBody = async (options: NetMockAddOptions, output: Output): Promise<ResolvedBody | null | typeof INVALID_BODY> => {
@@ -346,9 +364,19 @@ const resolveBody = async (options: NetMockAddOptions, output: Output): Promise<
 	}
 
 	if (options.bodyFile != null) {
+		const filePath = resolvePath(options.bodyFile)
 		try {
-			const buffer = await readFile(resolvePath(options.bodyFile))
-			return { base64: buffer.toString('base64'), contentType: inferContentType(options.bodyFile, buffer) }
+			const info = await stat(filePath)
+			if (!info.isFile()) {
+				return invalid(`Failed to read --body-file: ${filePath} is not a regular file`)
+			}
+			if (info.size > NET_MOCK_MAX_BODY_BYTES) {
+				return invalid(formatBodyLimit(info.size, `--body-file ${filePath}`))
+			}
+			const byExtension = contentTypeFromExtension(filePath)
+			const contentType =
+				byExtension ?? (info.size <= SNIFF_MAX_BYTES ? inferContentType(null, await readFile(filePath)) : 'application/octet-stream')
+			return { kind: 'file', path: filePath, contentType }
 		} catch (error) {
 			return invalid(`Failed to read --body-file: ${formatError(error)}`)
 		}
@@ -364,7 +392,10 @@ const resolveBody = async (options: NetMockAddOptions, output: Output): Promise<
 			}
 		}
 		const buffer = Buffer.from(text, 'utf8')
-		return { base64: buffer.toString('base64'), contentType: inferContentType(null, buffer) }
+		if (buffer.length > NET_MOCK_MAX_BODY_BYTES) {
+			return invalid(formatBodyLimit(buffer.length, '--body'))
+		}
+		return { kind: 'inline', base64: buffer.toString('base64'), contentType: inferContentType(null, buffer) }
 	}
 
 	return null
@@ -388,12 +419,12 @@ const CONTENT_TYPES_BY_EXTENSION: Record<string, string> = {
 }
 
 /** Infer content-type from the file extension, falling back to JSON sniffing on the payload. */
+const contentTypeFromExtension = (filePath: string): string | undefined => CONTENT_TYPES_BY_EXTENSION[path.extname(filePath).toLowerCase()]
+
 const inferContentType = (filePath: string | null, body: Buffer): string => {
-	if (filePath) {
-		const byExtension = CONTENT_TYPES_BY_EXTENSION[path.extname(filePath).toLowerCase()]
-		if (byExtension) {
-			return byExtension
-		}
+	const byExtension = filePath ? contentTypeFromExtension(filePath) : undefined
+	if (byExtension) {
+		return byExtension
 	}
 	try {
 		JSON.parse(body.toString('utf8'))
@@ -518,10 +549,30 @@ const describeRule = (rule: NetMockRule): string => {
 	extras.push(`scope ${rule.scope ?? 'page'}`)
 	extras.push(`hits ${rule.hits}`)
 
-	return `#${rule.id}  ${match} → ${describeAction(rule.action)} [${extras.join(', ')}]`
+	return `#${rule.id}  ${match} → ${describeAction(rule)} [${extras.join(', ')}]`
 }
 
-const describeAction = (action: NetMockAction): string => {
+/** ` (10.4 MB body, file, served)`; older watchers report no `body`, so fall back to the inline payload. */
+const describeBody = (rule: NetMockRule): string => {
+	if (rule.body) {
+		const parts = [`${formatSize(rule.body.bytes)} body`, rule.body.source]
+		if (rule.body.delivery === 'served') {
+			parts.push('served')
+		}
+		return ` (${parts.join(', ')})`
+	}
+	const bytes = rule.action.kind === 'fulfill' && rule.action.bodyBase64 ? Buffer.from(rule.action.bodyBase64, 'base64').length : 0
+	return bytes > 0 ? ` (${formatSize(bytes)} body)` : ''
+}
+
+const formatSize = (bytes: number): string => {
+	if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`
+	if (bytes >= 10_000) return `${(bytes / 1_000).toFixed(1)} KB`
+	return `${bytes}b`
+}
+
+const describeAction = (rule: NetMockRule): string => {
+	const action = rule.action
 	if (action.kind === 'block') {
 		return 'block'
 	}
@@ -529,8 +580,7 @@ const describeAction = (action: NetMockAction): string => {
 		return `fail ${action.reason}`
 	}
 	if (action.kind === 'fulfill') {
-		const bodyBytes = action.bodyBase64 ? Buffer.from(action.bodyBase64, 'base64').length : 0
-		return `respond ${action.status}${bodyBytes > 0 ? ` (${bodyBytes}b body)` : ''}`
+		return `respond ${action.status}${describeBody(rule)}`
 	}
 	const parts: string[] = []
 	if (action.setHeaders && action.setHeaders.length > 0) {

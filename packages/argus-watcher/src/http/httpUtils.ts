@@ -39,8 +39,26 @@ export const respondInvalidJson = (res: http.ServerResponse): void => {
 	respondApiError(res, 400, 'invalid_json', 'Invalid JSON body')
 }
 
-export const respondPayloadTooLarge = (res: http.ServerResponse): void => {
-	respondApiError(res, 413, 'payload_too_large', 'Request body too large')
+/** Default cap on a JSON request body; routes that carry file-sized payloads raise it via `maxBodyBytes`. */
+export const DEFAULT_MAX_JSON_BODY_BYTES = 1_000_000
+
+export const respondPayloadTooLarge = (res: http.ServerResponse, input: { maxBytes: number; declaredBytes: number | null }): void => {
+	const sizeText = input.declaredBytes != null ? formatBytes(input.declaredBytes) : `more than ${formatBytes(input.maxBytes)}`
+	const route = `${res.req?.method ?? 'POST'} ${new URL(res.req?.url ?? '/', 'http://watcher').pathname}`
+	respondApiError(
+		res,
+		413,
+		'payload_too_large',
+		`Request body too large: ${sizeText}, but the watcher accepts at most ${formatBytes(input.maxBytes)} for ${route}`,
+	)
+}
+
+/** Human byte count with the exact value, e.g. `10.4 MB (10,912,345 bytes)`. */
+export const formatBytes = (bytes: number): string => {
+	const exact = `${bytes.toLocaleString('en-US')} bytes`
+	if (bytes < 1_000) return exact
+	const scaled = bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${(bytes / 1_000).toFixed(1)} KB`
+	return `${scaled} (${exact})`
 }
 
 export const respondError = (res: http.ServerResponse, error: unknown): void => {
@@ -87,16 +105,25 @@ export const respondCdpError = async (
  * @returns The parsed body, or `null` when a response has already been sent (oversized
  *   payload or malformed JSON).
  */
-export const readJsonBody = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<unknown | null> => {
+export const readJsonBody = async (
+	req: http.IncomingMessage,
+	res: http.ServerResponse,
+	maxBytes = DEFAULT_MAX_JSON_BODY_BYTES,
+): Promise<unknown | null> => {
 	const chunks: Buffer[] = []
 	let size = 0
-	const maxBytes = 1_000_000
+	const declared = Number(req.headers?.['content-length'])
+	const declaredBytes = Number.isSafeInteger(declared) && declared >= 0 ? declared : null
+	if (declaredBytes != null && declaredBytes > maxBytes) {
+		respondPayloadTooLarge(res, { maxBytes, declaredBytes })
+		return null
+	}
 
 	try {
 		for await (const chunk of req) {
 			size += chunk.length
 			if (size > maxBytes) {
-				respondPayloadTooLarge(res)
+				respondPayloadTooLarge(res, { maxBytes, declaredBytes })
 				return null
 			}
 			chunks.push(Buffer.from(chunk))

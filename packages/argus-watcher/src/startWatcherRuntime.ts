@@ -272,6 +272,7 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 	})
 
 	record.port = server.port
+	netMockController.setBodyServerOrigin(toLoopbackOrigin(host, server.port))
 	sourceHandle.syncWatcherInfo?.({
 		watcherId,
 		watcherHost: host,
@@ -363,3 +364,9 @@ const parseDialogStatus = (params: unknown): DialogStatus | null => {
 
 const isDialogType = (value: unknown): value is DialogStatus['type'] =>
 	value === 'alert' || value === 'confirm' || value === 'prompt' || value === 'beforeunload'
+
+/** Origin Chrome can reach the watcher's HTTP server at; wildcard binds are reached through loopback. */
+const toLoopbackOrigin = (host: string, port: number): string => {
+	const reachable = host === '0.0.0.0' || host === '::' || host === '' ? '127.0.0.1' : host
+	return `http://${reachable.includes(':') ? `[${reachable}]` : reachable}:${port}`
+}

@@ -88,9 +88,40 @@ export type NetMockFailReason = (typeof NET_MOCK_FAIL_REASONS)[number]
 export type NetMockAction =
 	| { kind: 'block' }
 	| { kind: 'fail'; reason: NetMockFailReason }
-	| { kind: 'fulfill'; status: number; headers?: NetMockHeader[]; bodyBase64?: string }
+	| NetMockFulfillAction
 	| { kind: 'continue'; setHeaders?: NetMockHeader[]; rewriteHost?: string }
 	| NetMockResponseAction
+
+/**
+ * Stubbed response. The body comes from `bodyBase64` (inline) or `bodyFile` (an absolute path the
+ * watcher reads once when the rule is added; the CLI and the watcher share a filesystem). At most
+ * one of the two is set.
+ */
+export type NetMockFulfillAction = {
+	kind: 'fulfill'
+	status: number
+	headers?: NetMockHeader[]
+	bodyBase64?: string
+	bodyFile?: string
+}
+
+/** Largest stub body a rule accepts, in bytes (decoded). */
+export const NET_MOCK_MAX_BODY_BYTES = 128 * 1024 * 1024
+
+/**
+ * Where a rule's stub body came from and how the watcher hands it to the page.
+ *
+ * `fulfill` answers with `Fetch.fulfillRequest`. `served` rewrites the request to the watcher's own
+ * loopback endpoint instead, so a large body never crosses the extension's native-messaging channel
+ * (Chrome caps one host → extension message at 1 MB).
+ */
+export type NetMockRuleBody = {
+	bytes: number
+	source: 'inline' | 'file'
+	delivery: 'fulfill' | 'served'
+	/** Absolute path the body was read from (`source: 'file'`). */
+	file?: string
+}
 
 /**
  * Response-stage action: the request reaches the server, the page sees the altered outcome.
@@ -122,6 +153,11 @@ export type NetMockRule = {
 	times?: number
 	/** How many requests this rule has been applied to. */
 	hits: number
+	/**
+	 * Stub body summary for `fulfill` rules with a body. The action then carries `bodyBase64` only
+	 * for an inline body the watcher fulfills directly; file and served bodies are not echoed back.
+	 */
+	body?: NetMockRuleBody
 	/** Epoch ms when the rule was added. */
 	createdAt: number
 }
@@ -260,8 +296,15 @@ const parseNetMockAction = (value: unknown, delayMs: number | undefined): NetMoc
 		if (isFieldError(headers)) return fieldError(headers.__fieldError.replace(/^headers/, 'action.headers'))
 		const bodyBase64 = optionalString(value, 'bodyBase64')
 		if (isFieldError(bodyBase64)) return fieldError('action.bodyBase64 must be a string')
+		const bodyFile = optionalNonEmptyString(value, 'bodyFile')
+		if (isFieldError(bodyFile) || (value.bodyFile !== undefined && bodyFile == null)) {
+			return fieldError('action.bodyFile must be a non-empty absolute path')
+		}
+		if (bodyBase64 != null && bodyFile != null) {
+			return fieldError('action.bodyBase64 and action.bodyFile are mutually exclusive')
+		}
 
-		return compact({ kind: 'fulfill' as const, status, headers, bodyBase64 })
+		return compact({ kind: 'fulfill' as const, status, headers, bodyBase64, bodyFile })
 	}
 
 	if (value.kind === 'continue') {

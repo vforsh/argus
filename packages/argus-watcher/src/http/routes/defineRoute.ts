@@ -26,6 +26,8 @@ type JsonRouteInput<TBody, TResponse extends object> = {
 	 * handler receives no body at all.
 	 */
 	bodySchema?: ProtocolSchema<TBody>
+	/** Override the default JSON body cap (1 MB) for routes that carry file-sized payloads. */
+	maxBodyBytes?: number
 	endpoint?: HttpRequestEventMetadata['endpoint']
 	extensionOnly?: boolean
 	handle: (input: JsonRouteHandlerInput<TBody>) => Promise<TResponse | void> | TResponse | void
@@ -50,7 +52,7 @@ export const defineJsonRoute = <TBody = undefined, TResponse extends object = ob
 	handler: async (req, res, url, ctx) => {
 		let body = undefined as TBody
 		if (input.bodySchema) {
-			const rawBody = await readJsonBody(req, res)
+			const rawBody = await readJsonBody(req, res, input.maxBodyBytes)
 			if (rawBody == null) {
 				return
 			}

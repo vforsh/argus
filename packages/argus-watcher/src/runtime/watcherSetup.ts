@@ -13,6 +13,7 @@ import { createEmulationController } from '../emulation/EmulationController.js'
 import { createThrottleController } from '../throttle/ThrottleController.js'
 import { createNetworkThrottleController } from '../throttle/NetworkThrottleController.js'
 import { createNetMockController } from '../net/NetMockController.js'
+import { EXTENSION_FULFILL_MAX_BODY_BYTES } from '../net/NetMockBodies.js'
 import { createInitScriptController } from '../initScripts/InitScriptController.js'
 import { createVisibilityController } from '../visibility/VisibilityController.js'
 import type { ArgusWatcherEventMap } from '../events.js'
@@ -126,7 +127,8 @@ export const normalizeWatcherSetup = (options: StartWatcherOptions, watcherId: s
 		throttleController: createThrottleController(),
 		networkThrottleController: createNetworkThrottleController(),
 		visibilityController: createVisibilityController(),
-		netMockController: createNetMockController(),
+		// Extension mode fulfills through native messaging, which caps one message at 1 MB.
+		netMockController: createNetMockController({ maxFulfillBodyBytes: sourceMode === 'extension' ? EXTENSION_FULFILL_MAX_BODY_BYTES : undefined }),
 		initScriptController: createInitScriptController(),
 	}
 }
