@@ -120,6 +120,14 @@ export type CdpSourceHandle = {
 	healthChecks?: Pick<CdpHealthProbe, 'checkTransport' | 'onTargetGone'>
 	/** Open the top-level page hosting an out-of-process iframe target, for visual capture (CDP mode only). */
 	openFrameHost?: OpenFrameHost
+	/**
+	 * Pause new child (iframe) targets until per-target setup ran (extension mode only).
+	 *
+	 * While enabled, every child target the extension auto-attaches starts paused; the source runs
+	 * the `onWaiting` handlers (after the frame table already lists the child's frames), then resumes
+	 * it. The extension resumes a child on its own if that takes too long.
+	 */
+	childTargetHold?: CdpChildTargetHold
 	/** Resolve the child CDP session that owns a given frame (extension mode only). */
 	getFrameSessionId?: (frameId: string) => string | null
 	/** Stop the source and clean up resources. */
@@ -147,6 +155,13 @@ export type CdpSourceHandle = {
 	setTabMuted?: (tabId: number, muted: boolean) => Promise<ExtensionTabMuteResponse>
 	/** Read live extension/control diagnostics (extension-control only). */
 	getExtensionDiagnostics?: (correlationId?: string) => Promise<ExtensionDiagnosticsResponse>
+}
+
+/** See {@link CdpSourceHandle.childTargetHold}. */
+export type CdpChildTargetHold = {
+	setEnabled: (enabled: boolean) => void
+	/** Run before a held child resumes; receives the child's CDP session id. */
+	onWaiting: (handler: (sessionId: string) => Promise<void>) => () => void
 }
 
 /**

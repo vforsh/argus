@@ -39,6 +39,12 @@ type DebuggeeWithSession = chrome.debugger.Debuggee & {
 
 const FRAME_TREE_SYNC_DELAY_MS = 150
 
+/**
+ * How long a held child target may stay paused waiting for the watcher to release it. Past this the
+ * extension resumes it itself, so a slow or vanished watcher can delay an iframe but never freeze it.
+ */
+const CHILD_HOLD_TIMEOUT_MS = 3_000
+
 export type AttachedTarget = {
 	tabId: number
 	debuggeeId: chrome.debugger.Debuggee
@@ -50,7 +56,20 @@ export type AttachedTarget = {
 	childSessions: Map<string, ChildSession>
 	frames: Map<string, FrameRecord>
 	topFrameId: string | null
+	/** When set, new child targets stay paused until the watcher releases them (see `setChildTargetHold`). */
+	holdChildTargets: boolean
+	/** Paused child sessions awaiting release, with their resume-anyway timers. */
+	heldChildren: Map<string, ReturnType<typeof setTimeout>>
 }
+
+/** A child target paused at start while the tab's watcher arms it. */
+export type HeldChildTarget = {
+	sessionId: string
+	targetId: string
+	url: string
+}
+
+export type ChildTargetWaitingHandler = (tabId: number, child: HeldChildTarget) => void
 
 export type CdpEventHandler = (tabId: number, method: string, params: unknown, meta?: { sessionId?: string | null }) => void
 export type DebuggerDetachHandler = (tabId: number, reason: string) => void
@@ -68,6 +87,7 @@ export class DebuggerManager {
 	private eventHandlers = new Set<CdpEventHandler>()
 	private detachHandlers = new Set<DebuggerDetachHandler>()
 	private framesChangedHandlers = new Set<FramesChangedHandler>()
+	private childWaitingHandlers = new Set<ChildTargetWaitingHandler>()
 	private frameTreeSyncTimers = new Map<string, ReturnType<typeof setTimeout>>()
 	/** Last published frame table per tab; publishes that change nothing are suppressed. */
 	private lastPublishedFrames = new Map<number, string>()
@@ -106,6 +126,81 @@ export class DebuggerManager {
 		}
 	}
 
+	/** Subscribe to child targets paused for the watcher; each must be answered with `releaseChildTarget`. */
+	onChildTargetWaiting(handler: ChildTargetWaitingHandler): () => void {
+		this.childWaitingHandlers.add(handler)
+		return () => {
+			this.childWaitingHandlers.delete(handler)
+		}
+	}
+
+	/**
+	 * Hold new child targets of this tab paused until the watcher releases them, so it can arm
+	 * per-target state (Fetch interception) before the iframe sends its first request. Disabling
+	 * resumes every child still held.
+	 */
+	setChildTargetHold(tabId: number, enabled: boolean): void {
+		const target = this.attached.get(tabId)
+		if (!target) {
+			return
+		}
+		target.holdChildTargets = enabled
+		if (!enabled) {
+			for (const sessionId of [...target.heldChildren.keys()]) {
+				this.releaseChildTarget(tabId, sessionId)
+			}
+		}
+	}
+
+	/** Resume a held child target. Unknown or already-released sessions are ignored. */
+	releaseChildTarget(tabId: number, sessionId: string): void {
+		const target = this.attached.get(tabId)
+		if (!target?.heldChildren.has(sessionId)) {
+			return
+		}
+		this.clearHeldChild(target, sessionId)
+		this.resumeChildTarget(tabId, sessionId)
+	}
+
+	private resumeChildTarget(tabId: number, sessionId: string): void {
+		void this.sendCommand(tabId, 'Runtime.runIfWaitingForDebugger', undefined, sessionId).catch(() => {
+			// The child is gone (iframe removed, tab detached); nothing is left paused.
+		})
+	}
+
+	private holdChildTarget(tabId: number, child: HeldChildTarget): void {
+		const target = this.attached.get(tabId)
+		if (!target || !target.childSessions.has(child.sessionId)) {
+			return
+		}
+		const timer = setTimeout(() => {
+			if (!target.heldChildren.delete(child.sessionId)) {
+				return
+			}
+			console.warn(`[DebuggerManager] Watcher did not release child target ${child.url || child.targetId} within ${CHILD_HOLD_TIMEOUT_MS}ms; resuming it`)
+			this.resumeChildTarget(tabId, child.sessionId)
+		}, CHILD_HOLD_TIMEOUT_MS)
+		target.heldChildren.set(child.sessionId, timer)
+		for (const handler of this.childWaitingHandlers) {
+			handler(tabId, child)
+		}
+	}
+
+	private clearHeldChild(target: AttachedTarget, sessionId: string): void {
+		const timer = target.heldChildren.get(sessionId)
+		if (timer !== undefined) {
+			clearTimeout(timer)
+			target.heldChildren.delete(sessionId)
+		}
+	}
+
+	private clearAllHeldChildren(target: AttachedTarget): void {
+		for (const timer of target.heldChildren.values()) {
+			clearTimeout(timer)
+		}
+		target.heldChildren.clear()
+	}
+
 	private emitEvent(tabId: number, method: string, params: unknown, sessionId: string | null): void {
 		for (const handler of this.eventHandlers) {
 			handler(tabId, method, params, { sessionId })
@@ -142,6 +237,8 @@ export class DebuggerManager {
 				childSessions: new Map(),
 				frames: new Map(),
 				topFrameId: null,
+				holdChildTargets: false,
+				heldChildren: new Map(),
 			}
 
 			this.attached.set(tabId, target)
@@ -162,6 +259,9 @@ export class DebuggerManager {
 	}
 
 	private async releaseTarget(tabId: number): Promise<void> {
+		// Detaching the debugger resumes paused children; only the timers need to go.
+		const target = this.attached.get(tabId)
+		if (target) this.clearAllHeldChildren(target)
 		await detachDebugger(tabId)
 		this.clearAllFrameTreeSync(tabId)
 		this.attached.delete(tabId)
@@ -246,7 +346,8 @@ export class DebuggerManager {
 			'Target.setAutoAttach',
 			{
 				autoAttach: true,
-				waitForDebuggerOnStart: false,
+				// Children start paused so a held tab can arm them first; unheld ones resume right away.
+				waitForDebuggerOnStart: true,
 				flatten: true,
 				filter: [{ type: 'iframe', exclude: false }],
 			},
@@ -320,9 +421,16 @@ export class DebuggerManager {
 		const record = params as {
 			sessionId?: string
 			targetInfo?: { targetId?: string; type?: string; title?: string; url?: string }
+			waitingForDebugger?: boolean
 		}
 		if (!record.sessionId) {
 			return
+		}
+
+		const sessionId = record.sessionId
+		const hold = record.waitingForDebugger === true && target.holdChildTargets
+		if (record.waitingForDebugger === true && !hold) {
+			this.resumeChildTarget(tabId, sessionId)
 		}
 
 		target.childSessions.set(record.sessionId, {
@@ -336,12 +444,27 @@ export class DebuggerManager {
 		})
 
 		try {
-			await this.configureAutoAttach(tabId, record.sessionId)
-			await this.enableChildSessionDomains(tabId, record.sessionId)
-			await this.refreshFrameTree(tabId, record.sessionId)
+			await this.configureAutoAttach(tabId, sessionId)
+			await this.enableChildSessionDomains(tabId, sessionId)
+			await this.refreshFrameTree(tabId, sessionId)
 			this.emitFramesChangedIfNeeded(tabId, 'child_attached')
 		} catch (error) {
 			console.warn('[DebuggerManager] Failed to bootstrap child target:', error)
+		}
+
+		if (!hold) {
+			return
+		}
+		// The frame snapshot above went out first, so the watcher already knows which frame this
+		// session owns when it hears the child is waiting. A hold lifted mid-bootstrap resumes at once.
+		if (this.attached.get(tabId)?.holdChildTargets) {
+			this.holdChildTarget(tabId, {
+				sessionId,
+				targetId: record.targetInfo?.targetId ?? sessionId,
+				url: record.targetInfo?.url ?? '',
+			})
+		} else {
+			this.resumeChildTarget(tabId, sessionId)
 		}
 	}
 
@@ -468,6 +591,7 @@ export class DebuggerManager {
 		}
 
 		this.clearAllFrameTreeSync(tabId)
+		this.clearAllHeldChildren(target)
 		this.attached.delete(tabId)
 		this.lastPublishedFrames.delete(tabId)
 		this.emitDetach(tabId, reason)
@@ -480,6 +604,7 @@ export class DebuggerManager {
 		}
 
 		target.childSessions.delete(sessionId)
+		this.clearHeldChild(target, sessionId)
 		if (dropSessionFrames(target, sessionId)) {
 			this.emitFramesChangedIfNeeded(tabId, 'child_detached')
 		}

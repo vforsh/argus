@@ -22,6 +22,7 @@ export class CdpProxy {
 	private removeDebuggerEventForwarding: (() => void) | null = null
 	private removeDebuggerDetachForwarding: (() => void) | null = null
 	private removeFramesChangedForwarding: (() => void) | null = null
+	private removeChildWaitingForwarding: (() => void) | null = null
 
 	constructor(tabId: number, debuggerManager: DebuggerManager, bridgeClient: BridgeClient<TabHostToExtension, ExtensionToTabHost>) {
 		this.tabId = tabId
@@ -70,6 +71,11 @@ export class CdpProxy {
 				...this.debuggerManager.getFrameSnapshot(tabId),
 			})
 		})
+
+		this.removeChildWaitingForwarding = this.debuggerManager.onChildTargetWaiting((tabId, child) => {
+			if (tabId !== this.tabId) return
+			this.bridgeClient.send({ type: 'child_target_waiting', tabId, ...child })
+		})
 	}
 
 	dispose(): void {
@@ -79,6 +85,10 @@ export class CdpProxy {
 		this.removeDebuggerDetachForwarding = null
 		this.removeFramesChangedForwarding?.()
 		this.removeFramesChangedForwarding = null
+		this.removeChildWaitingForwarding?.()
+		this.removeChildWaitingForwarding = null
+		// The hold belongs to this host; without it nobody would release new children.
+		this.debuggerManager.setChildTargetHold(this.tabId, false)
 	}
 
 	/**
@@ -111,6 +121,14 @@ export class CdpProxy {
 
 			case 'frame_snapshot_request':
 				await this.handleFrameSnapshotRequest(message)
+				break
+
+			case 'set_child_target_hold':
+				if (message.tabId === this.tabId) this.debuggerManager.setChildTargetHold(message.tabId, message.enabled)
+				break
+
+			case 'release_child_target':
+				if (message.tabId === this.tabId) this.debuggerManager.releaseChildTarget(message.tabId, message.sessionId)
 				break
 
 			case 'host_info':

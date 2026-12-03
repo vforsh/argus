@@ -96,9 +96,24 @@ export const createNetMockController = (options: NetMockControllerOptions = {}):
 
 	const interception = new NetMockInterception((request) => void handleRequestPaused(request), recordError)
 
+	let childTargetHold: NetMockInterceptionBinding['childTargetHold'] = undefined
+
 	const bind = (binding: NetMockInterceptionBinding): void => {
 		interception.bind(binding)
-		void interception.reconcile(getActiveScopes(rules))
+		childTargetHold = binding.childTargetHold
+		// Arm a new iframe target before it runs, so a selected iframe recreated by a tab reload
+		// cannot send its boot requests before interception reaches its fresh session.
+		childTargetHold?.onWaiting(async (sessionId) => {
+			await interception.armChildTarget(sessionId, getActiveScopes(rules))
+		})
+		void reconcile()
+	}
+
+	/** Move interception to the scopes active rules need, and hold new iframes only while a `selected` rule could miss them. */
+	const reconcile = (reset = false): Promise<boolean> => {
+		const scopes = getActiveScopes(rules)
+		childTargetHold?.setEnabled(scopes.has('selected'))
+		return interception.reconcile(scopes, reset)
 	}
 
 	const handleRequestPaused = async (paused: NetMockPausedRequest): Promise<void> => {
@@ -279,7 +294,7 @@ export const createNetMockController = (options: NetMockControllerOptions = {}):
 			return { ok: true, attached: false, enabled: false, rule: toPublicRule(rule), warning }
 		}
 
-		const applied = await interception.reconcile(getActiveScopes(rules))
+		const applied = await reconcile()
 		return {
 			ok: true,
 			attached: true,
@@ -296,30 +311,26 @@ export const createNetMockController = (options: NetMockControllerOptions = {}):
 		if (removed) {
 			rules.splice(index, 1)
 		}
-		if (rules.length === 0) {
-			await interception.reconcile(new Set())
-		} else {
-			await interception.reconcile(getActiveScopes(rules))
-		}
+		await reconcile()
 		return { ok: true, removed, enabled: interception.enabled }
 	}
 
 	const clearRules = async (): Promise<NetMockClearResponse> => {
 		const removed = rules.length
 		rules.length = 0
-		await interception.reconcile(new Set())
+		await reconcile()
 		return { ok: true, removed, enabled: interception.enabled }
 	}
 
 	const onAttach = async (): Promise<void> => {
-		const applied = await interception.reconcile(getActiveScopes(rules), true)
+		const applied = await reconcile(true)
 		if (!applied && lastError) {
 			console.warn(`[NetMock] Failed to re-enable interception on attach: ${lastError.message}`)
 		}
 	}
 
 	const onTargetChanged = async (): Promise<void> => {
-		await interception.reconcile(getActiveScopes(rules))
+		await reconcile()
 	}
 
 	const onDetach = (): void => {

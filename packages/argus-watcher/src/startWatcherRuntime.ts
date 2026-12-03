@@ -201,6 +201,7 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 				sessionId: frameId ? (sourceHandle.getFrameSessionId?.(frameId) ?? null) : null,
 			}
 		},
+		childTargetHold: sourceHandle.childTargetHold,
 	})
 
 	/**

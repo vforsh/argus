@@ -148,6 +148,8 @@ function attachTarget(manager: DebuggerManager, tabId: number): void {
 			['root-frame', { frameId: 'root-frame', parentFrameId: null, url: 'https://vk.com/app', title: null, sessionId: null } as const],
 		]),
 		topFrameId: 'root-frame',
+		holdChildTargets: false,
+		heldChildren: new Map(),
 	}
 	;(manager as any).attached.set(tabId, target)
 	;(manager as any).lastPublishedFrames.set(tabId, serializeFrameTable(target))

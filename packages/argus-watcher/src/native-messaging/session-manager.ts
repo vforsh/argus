@@ -9,6 +9,7 @@ import type { CdpEvent, CdpEventPayload } from '../cdp/protocol.js'
 import type { NativeMessagingHandler } from './messaging.js'
 import { createPendingRequestTable, createRequestIdAllocator, type PendingRequestOptions } from './pendingRequests.js'
 import type {
+	ChildTargetWaitingMessage,
 	CdpEventHandler,
 	CdpEventMeta,
 	FrameSnapshot,
@@ -55,6 +56,11 @@ export type SessionManagerEvents = {
 	 * idempotently.
 	 */
 	onFrameSnapshot: (snapshot: ExtensionFrameSnapshot) => void
+	/**
+	 * A new child target is paused waiting for this host (only while the hold is on; see
+	 * `setChildTargetHold`). The handler must end with `releaseChildTarget`.
+	 */
+	onChildTargetWaiting?: (message: ChildTargetWaitingMessage) => void
 }
 
 /**
@@ -121,6 +127,14 @@ export class SessionManager {
 
 			case 'frame_snapshot':
 				this.handleFrameSnapshot(message)
+				break
+
+			case 'child_target_waiting':
+				if (this.events.onChildTargetWaiting) {
+					this.events.onChildTargetWaiting(message)
+				} else {
+					this.releaseChildTarget(message.tabId, message.sessionId)
+				}
 				break
 		}
 	}
@@ -312,6 +326,16 @@ export class SessionManager {
 			timeoutMs,
 			{ label: 'cookie_query' },
 		)
+	}
+
+	/** Ask the extension to pause (or stop pausing) new child targets of a tab until this host releases them. */
+	setChildTargetHold(tabId: number, enabled: boolean): void {
+		this.messaging.send({ type: 'set_child_target_hold', tabId, enabled })
+	}
+
+	/** Resume a child target announced by `child_target_waiting`. */
+	releaseChildTarget(tabId: number, sessionId: string): void {
+		this.messaging.send({ type: 'release_child_target', tabId, sessionId })
 	}
 
 	/**

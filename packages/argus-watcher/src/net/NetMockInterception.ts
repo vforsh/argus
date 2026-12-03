@@ -3,6 +3,7 @@ import type { NetMockScope } from '@vforsh/argus-core'
 import type { CdpEventMeta, CdpSessionHandle } from '../cdp/connection.js'
 import { hasErrorCode } from '../errors.js'
 import { formatError } from '@vforsh/argus-core'
+import type { CdpChildTargetHold } from '../sources/types.js'
 
 /** CDP routing information for the target currently selected by the watcher. */
 export type NetMockSelectedTarget = {
@@ -40,6 +41,12 @@ export type NetMockInterceptionBinding = {
 	pageSession: CdpSessionHandle
 	/** Resolves the currently selected target each time so `selected` rules follow iframe selection. */
 	getSelectedTarget: () => NetMockSelectedTarget | null
+	/**
+	 * Pauses new iframe targets until interception is armed on them (extension mode). Without it a
+	 * tab reload recreates the selected out-of-process iframe and its boot requests go out before
+	 * `Fetch.enable` reaches the new session.
+	 */
+	childTargetHold?: CdpChildTargetHold
 }
 
 type InterceptionTarget = {
@@ -64,11 +71,22 @@ type FetchRequestPausedParams = {
 
 const PAGE_TARGET: InterceptionTarget = { key: 'page', sessionId: null }
 
+/**
+ * How long a new child target stays armed before it can be matched to the selection. A held iframe
+ * attaches before its navigation commits (no URL yet, so `--iframe-url` cannot resolve); by the time
+ * it requests anything, the commit has re-resolved the selection. Unselected iframes are disarmed
+ * when this runs out.
+ */
+const PROVISIONAL_ARM_MS = 10_000
+
 /** Owns Fetch-domain lifecycle across the top-level page and the currently selected iframe target. */
 export class NetMockInterception {
 	private binding: NetMockInterceptionBinding | null = null
 	private bound = false
 	private readonly enabledTargets = new Map<string, InterceptionTarget>()
+	/** New child sessions armed before they could be matched to the selection; see PROVISIONAL_ARM_MS. */
+	private readonly provisionalSessions = new Map<string, ReturnType<typeof setTimeout>>()
+	private lastScopes: ReadonlySet<NetMockScope> = new Set()
 	private reconcileTail: Promise<void> = Promise.resolve()
 
 	public constructor(
@@ -155,8 +173,26 @@ export class NetMockInterception {
 		}
 	}
 
+	/**
+	 * Arm a new, still paused child target. With `selected` rules active it gets interception even
+	 * though selection cannot tell yet whether it is the selected iframe: its first requests come
+	 * after its navigation commits, and `matchesScope` judges them against the selection then.
+	 */
+	public armChildTarget(sessionId: string, scopes: ReadonlySet<NetMockScope>): Promise<boolean> {
+		if (scopes.has('selected') && !this.provisionalSessions.has(sessionId)) {
+			const timer = setTimeout(() => {
+				this.provisionalSessions.delete(sessionId)
+				void this.reconcile(this.lastScopes)
+			}, PROVISIONAL_ARM_MS)
+			timer.unref?.()
+			this.provisionalSessions.set(sessionId, timer)
+		}
+		return this.reconcile(scopes)
+	}
+
 	public reconcile(scopes: ReadonlySet<NetMockScope>, reset = false): Promise<boolean> {
 		const requestedScopes = new Set(scopes)
+		this.lastScopes = requestedScopes
 		const operation = this.reconcileTail.then(() => this.applyReconcile(requestedScopes, reset))
 		// Target-change events can arrive while CDP commands are in flight. Keep
 		// lifecycle mutations ordered so an older iframe cannot remain enabled.
@@ -171,6 +207,7 @@ export class NetMockInterception {
 		if (reset) {
 			// A fresh underlying attachment invalidates old session ids; there is nothing useful to disable.
 			this.enabledTargets.clear()
+			this.clearProvisionalSessions()
 		}
 
 		const session = this.binding?.pageSession
@@ -202,6 +239,14 @@ export class NetMockInterception {
 
 	public onDetach(): void {
 		this.enabledTargets.clear()
+		this.clearProvisionalSessions()
+	}
+
+	private clearProvisionalSessions(): void {
+		for (const timer of this.provisionalSessions.values()) {
+			clearTimeout(timer)
+		}
+		this.provisionalSessions.clear()
 	}
 
 	private getDesiredTargets(scopes: ReadonlySet<NetMockScope>): Map<string, InterceptionTarget> {
@@ -216,6 +261,9 @@ export class NetMockInterception {
 		const sessionId = this.binding?.getSelectedTarget()?.sessionId ?? null
 		const selectedTarget = sessionId ? { key: `session:${sessionId}`, sessionId } : PAGE_TARGET
 		targets.set(selectedTarget.key, selectedTarget)
+		for (const provisional of this.provisionalSessions.keys()) {
+			targets.set(`session:${provisional}`, { key: `session:${provisional}`, sessionId: provisional })
+		}
 		return targets
 	}
 

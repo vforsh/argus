@@ -288,6 +288,23 @@ export type NativeCookie = {
 	sameSite: string | null
 }
 
+/**
+ * A child (iframe) target attached while the host holds new children, and it is paused before
+ * running any script. Its frames are already in the `frame_snapshot` sent just before this message.
+ * The host arms what it needs on `sessionId` (e.g. `Fetch.enable`), then answers with
+ * {@link ReleaseChildTargetMessage}. The extension resumes it on its own after a timeout, so a slow
+ * or gone host never leaves the iframe frozen.
+ *
+ * Additive in protocol 5: an older host ignores it and the extension's timeout resumes the child.
+ */
+export type ChildTargetWaitingMessage = {
+	type: 'child_target_waiting'
+	tabId: number
+	sessionId: string
+	targetId?: string
+	url?: string
+}
+
 export type ExtensionToHost =
 	| TabAttachedMessage
 	| TabDetachedMessage
@@ -296,6 +313,7 @@ export type ExtensionToHost =
 	| CookieQueryResponseMessage
 	| TargetSelectedMessage
 	| FrameSnapshotMessage
+	| ChildTargetWaitingMessage
 
 export type ExtensionToControlHost = ListTabsResponseMessage | TabActionResponseMessage | TabMuteResponseMessage | ControlStatusResponseMessage
 
@@ -374,8 +392,28 @@ export type CookieQueryMessage = {
 	url?: string
 }
 
+/**
+ * Ask the extension to pause new child (iframe) targets of this tab until the host releases them
+ * (see {@link ChildTargetWaitingMessage}). Turning it off resumes every child still held. The hold
+ * also ends when the host disconnects. Additive in protocol 5: an older extension ignores it.
+ */
+export type SetChildTargetHoldMessage = {
+	type: 'set_child_target_hold'
+	tabId: number
+	enabled: boolean
+}
+
+/** Resume a child target announced by {@link ChildTargetWaitingMessage}. */
+export type ReleaseChildTargetMessage = {
+	type: 'release_child_target'
+	tabId: number
+	sessionId: string
+}
+
 export type HostToExtension =
 	| DetachTabMessage
+	| SetChildTargetHoldMessage
+	| ReleaseChildTargetMessage
 	| CdpCommandMessage
 	| CookieQueryMessage
 	| FrameSnapshotRequestMessage

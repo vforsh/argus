@@ -58,6 +58,8 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 	}
 	let currentSession: ExtensionSession | null = null
 	let stopping = false
+	let childHoldEnabled = false
+	const childWaitingHandlers = new Set<(sessionId: string) => Promise<void>>()
 	const frameStateByTabId = new Map<number, ExtensionFrameState>()
 	const delegatingSessions = new Set<DelegatingSessionController>()
 	const getCurrentExtensionSession = (): ExtensionSession => {
@@ -87,6 +89,10 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 			currentSession = session
 			rebindDelegatingSessions()
 			seedFrameState(session)
+			// The extension keeps the hold per attachment; a fresh attachment starts without it.
+			if (childHoldEnabled) {
+				sessionManager.setChildTargetHold(session.tabId, true)
+			}
 			void bootstrapAttachedSession(session)
 		},
 
@@ -123,7 +129,30 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 			}
 			applyExtensionFrameSnapshot(session, getOrCreateFrameState(snapshot.tabId), snapshot, frameSnapshotDeps)
 		},
+
+		onChildTargetWaiting: ({ tabId, sessionId }) => {
+			void releaseAfterHandlers(tabId, sessionId)
+		},
 	})
+
+	/**
+	 * The child's frames arrived in the snapshot just before this message, though its navigation may
+	 * not have committed yet (no URL, so selection cannot match it). Handlers arm it, then it runs.
+	 * Always released, whatever the handlers do.
+	 */
+	async function releaseAfterHandlers(tabId: number, sessionId: string): Promise<void> {
+		try {
+			if (currentSession?.tabId === tabId) {
+				for (const handler of childWaitingHandlers) {
+					await handler(sessionId)
+				}
+			}
+		} catch (error) {
+			console.error(`[ExtensionSource] Child target setup failed: ${formatError(error)}`)
+		} finally {
+			sessionManager.releaseChildTarget(tabId, sessionId)
+		}
+	}
 
 	// Proxy session follows the currently selected page/frame target inside the attached tab.
 	const { session: proxySession, controller: proxyController } = createDelegatingSession({
@@ -253,6 +282,23 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 				selectedTargetUrl: selectedTarget?.url ?? session.url,
 				pageUrl: session.url,
 			}
+		},
+		childTargetHold: {
+			setEnabled: (enabled) => {
+				if (childHoldEnabled === enabled) {
+					return
+				}
+				childHoldEnabled = enabled
+				if (currentSession) {
+					sessionManager.setChildTargetHold(currentSession.tabId, enabled)
+				}
+			},
+			onWaiting: (handler) => {
+				childWaitingHandlers.add(handler)
+				return () => {
+					childWaitingHandlers.delete(handler)
+				}
+			},
 		},
 		getFrameSessionId: (frameId) => {
 			const session = currentSession
