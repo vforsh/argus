@@ -25,6 +25,7 @@ export const route = defineJsonRoute<undefined, LogsResponse>({
 		}
 		const limit = clampNumber(logParam(url, 'limit'), 500, 1, 5000)
 		const raw = ['1', 'true'].includes(logParam(url, 'raw') ?? '')
+		const newest = ['1', 'true'].includes(logParam(url, 'newest') ?? '')
 		const levels = parseLevels(logParam(url, 'levels'))
 		const match = logParams(url, 'match')
 		const matchCase = resolveMatchCase(logParam(url, 'matchCase'))
@@ -57,7 +58,7 @@ export const route = defineJsonRoute<undefined, LogsResponse>({
 		})
 
 		try {
-			const result = listLogsFromPosition(ctx.buffer, position, { raw, levels, match: compiledMatch.match, source, sinceTs }, limit)
+			const result = listLogsFromPosition(ctx.buffer, position, { raw, levels, match: compiledMatch.match, source, sinceTs, newest }, limit)
 			return { ok: true, ...result }
 		} catch (error) {
 			if (error instanceof LogEpochError) {

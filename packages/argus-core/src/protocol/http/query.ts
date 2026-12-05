@@ -32,6 +32,8 @@ export type LogsQuery = {
 	/** Opaque watcher-session marker to read forward from. */
 	sinceEpoch?: string
 	limit?: number
+	/** Keep the newest `limit` matches instead of the oldest (`argus logs --tail`). */
+	newest?: boolean
 	/** Comma-separated log levels. */
 	levels?: string
 	/** Regex patterns, repeatable. */
@@ -50,6 +52,8 @@ export type NetQuery = {
 	/** Numeric record cursor. */
 	after?: number
 	limit?: number
+	/** Keep the newest `limit` matches instead of the oldest (`argus net --tail`). */
+	newest?: boolean
 	/** Epoch milliseconds; requests older than this are dropped. */
 	sinceTs?: number
 	/** Substring match over redacted URLs. */

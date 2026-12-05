@@ -18,7 +18,7 @@ export const runNet = defineReadCommand<NetOptions, NetResponse, unknown, [], Ou
 	build: (_args, options, output) => buildNetPlan(options, output),
 	formatJson: (response, { meta }) => shapeJsonRecords(response.requests.map(compactRequestSummary), 'requests', meta),
 	formatHuman: (response, { output, meta, options }) => {
-		const bounded = [options.limit, options.after, options.since].some((value) => value != null) || meta.maxChars !== undefined
+		const bounded = [options.limit, options.tail, options.after, options.since].some((value) => value != null) || meta.maxChars !== undefined
 		writeHumanRecords(response.requests, meta, formatNetworkRequest, output, pipedRowTail(bounded))
 	},
 })

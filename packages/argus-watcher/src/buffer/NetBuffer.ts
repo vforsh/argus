@@ -110,6 +110,13 @@ export class NetBuffer {
 		const firstId = this.events.at(0)?.summary.id ?? this.nextId
 		const boundedLimit = limit < 0 ? Infinity : Math.trunc(limit)
 		const start = Math.max(0, Math.floor(after) - firstId + 1)
+		if (filters.newest) {
+			for (let index = this.events.length - 1; index >= start && results.length < boundedLimit; index--) {
+				const event = this.events.at(index)!
+				if (matchesNetFilters(event.summary, filters)) results.push(project(event))
+			}
+			return results.reverse()
+		}
 		for (let index = start; index < this.events.length && results.length < boundedLimit; index++) {
 			const event = this.events.at(index)!
 			if (matchesNetFilters(event.summary, filters)) results.push(project(event))

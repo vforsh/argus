@@ -7,7 +7,8 @@ argus logs app                                  # recent events, human format
 argus logs app --since 10m --levels error,warning
 argus logs app --match "Error|Exception" --ignore-case --match "checkout"   # --match repeats (OR)
 argus logs app --source console                 # substring on the event source
-argus logs app --limit 50 --json                # bounded JSON preview
+argus logs app --limit 50 --json                # bounded JSON preview (oldest 50 retained events)
+argus logs app --tail 20 --levels error         # newest 20 matching events; not with --limit
 argus logs app --raw --json                     # immediate values/previews + generated locations
 argus logs app --json-full                      # full events (can be huge)
 argus logs tail app --levels error --json       # long-poll stream (NDJSON); --timeout <ms> per poll

@@ -7,7 +7,8 @@ Request summaries buffered per watcher, with bodies fetched lazily, plus WebSock
 ```bash
 argus net app --since 5m
 argus net app --grep api --json
-argus net app --after 42 --limit 100          # paginate by Argus request id
+argus net app --after 42 --limit 100          # paginate by Argus request id (oldest first)
+argus net app --tail 20 --failed-only          # newest 20 matching requests; not with --limit
 argus net summary app                          # counts by host/type/status
 argus net tail app --grep api --json           # long-poll stream (NDJSON); --timeout <ms>
 argus net clear app                            # reset buffer
@@ -15,7 +16,7 @@ argus net cache clear app                      # drop the browser HTTP cache (wh
 argus net app --json --fields id,method,url,status,durationMs --max-chars 4000
 ```
 
-**Compact rows**: request lists (`net`, `net tail`, `net watch`, human and JSON) show long `data:` URIs as `data:image/png;base64,…(342b)` (decoded size); `net show <id>` / `net body <id>` keep the full URI. Piped human `net`/`logs` without `--limit`/`--since`/`--after`/`--max-chars` print the newest 100 rows and say so on stderr.
+**Compact rows**: request lists (`net`, `net tail`, `net watch`, human and JSON) show long `data:` URIs as `data:image/png;base64,…(342b)` (decoded size); `net show <id>` / `net body <id>` keep the full URI. Piped human `net`/`logs` without `--limit`/`--tail`/`--since`/`--after`/`--max-chars` print the newest 100 rows and say so on stderr.
 
 **Output shaping** (`net` list only): `--fields a,b.c` keeps only those dot paths of each request; human mode then prints one compact JSON line per request. `--max-chars <n>` keeps leading requests while they fit `n` chars: human mode ends with `… [truncated K of N records; raise --max-chars]`; `--json` switches to `{ "requests": [...], "truncated": bool, "omitted": K }` whenever `--max-chars` is set (a plain array otherwise).
 

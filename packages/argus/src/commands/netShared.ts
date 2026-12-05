@@ -24,6 +24,8 @@ export type NetCliFilterOptions = {
 export type NetCliListOptions = NetCliFilterOptions & {
 	after?: string
 	limit?: string
+	/** Newest N requests; `net` only. */
+	tail?: string
 }
 
 export const validateNetCommandOptions = (options: NetCliFilterOptions): { error?: string } =>
@@ -34,9 +36,13 @@ export const appendNetCommandParams = (
 	options: NetCliListOptions,
 	config: { includeAfter?: boolean; includeLimit?: boolean } = {},
 ): { error?: string } => {
+	if (options.tail != null && options.limit != null) {
+		return { error: 'Cannot combine --tail with --limit: --tail <n> is the newest n requests, --limit <n> the oldest n.' }
+	}
 	appendAfterLimitParams(params, {
 		after: config.includeAfter === false ? undefined : options.after,
 		limit: config.includeLimit === false ? undefined : options.limit,
+		tail: config.includeLimit === false ? undefined : options.tail,
 	})
 
 	if (options.scope && options.frame) {

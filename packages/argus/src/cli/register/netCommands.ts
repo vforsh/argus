@@ -217,7 +217,8 @@ export const netCommands: readonly ArgusCommandDefinition[] = [
 		arguments: [{ flags: '[id]', description: 'Watcher id to query' }],
 		options: [
 			{ flags: '--after <id>', description: 'Only return requests after this id' },
-			{ flags: '--limit <count>', description: 'Maximum number of requests' },
+			{ flags: '--limit <count>', description: 'Maximum number of requests, oldest first' },
+			{ flags: '--tail <count>', description: 'Only the newest N requests' },
 			...netFilterOptions({ includeSince: true }),
 			jsonOption,
 			...outputShapingOptions,
@@ -225,6 +226,7 @@ export const netCommands: readonly ArgusCommandDefinition[] = [
 		],
 		examples: [
 			'argus net app --since 5m',
+			'argus net app --tail 20 --failed-only',
 			'argus net app --after 120 --settle',
 			'argus net app --grep api',
 			'argus net app --ignore-host mc.yandex.ru',

@@ -30,6 +30,8 @@ export type NetFilters = {
 	failedOnly?: boolean
 	minDurationMs?: number
 	minTransferBytes?: number
+	/** Keep the newest `limit` matches instead of the oldest (`argus net --tail`). */
+	newest?: boolean
 }
 
 export const matchesNetFilters = (event: NetworkRequestSummary, filters: NetFilters): boolean => {

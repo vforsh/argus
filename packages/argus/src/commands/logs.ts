@@ -21,6 +21,8 @@ export type LogsOptions = OutputShapingOptions & {
 	after?: string
 	sinceEpoch?: string
 	limit?: string
+	/** Newest N events (`--limit` keeps the oldest N). */
+	tail?: string
 }
 
 /** Options for reading the current watcher log cursor. */
@@ -50,7 +52,7 @@ export const runLogs = defineReadCommand<LogsOptions, LogsResponse, unknown, [],
 		return shapeJsonRecords(events, 'events', meta)
 	},
 	formatHuman: (response, { output, watcher, meta, options }) => {
-		const bounded = [options.limit, options.after, options.since, options.sinceEpoch].some((value) => value != null) || meta.maxChars !== undefined
+		const bounded = [options.limit, options.tail, options.after, options.since, options.sinceEpoch].some((value) => value != null) || meta.maxChars !== undefined
 		writeHumanRecords(response.events, meta, (event) => formatLogEvent(event, { includeTimestamps: watcher.includeTimestamps }), output, pipedRowTail(bounded))
 	},
 })

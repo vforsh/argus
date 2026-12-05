@@ -132,6 +132,7 @@ export const parseNetRequestFilters = (searchParams: URLSearchParams, options: P
 			frameId: resolvedFrameId,
 			documentUrlKey: resolveDocumentUrlKey({ frame: frame.value ?? null, scope: resolvedScope, context }),
 			failedOnly: hasTruthyFlag(searchParams, 'failedOnly'),
+			newest: hasTruthyFlag(searchParams, 'newest'),
 			minDurationMs: optionalNumber(netParam(searchParams, 'minDurationMs'), 1),
 			minTransferBytes: optionalNumber(netParam(searchParams, 'minTransferBytes'), 1),
 			scope: resolvedScope,

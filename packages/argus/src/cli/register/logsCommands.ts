@@ -32,9 +32,14 @@ const validateLogsOptions = (options: {
 	ignoreCase?: boolean
 	caseSensitive?: boolean
 	match?: string[]
+	limit?: string
+	tail?: string
 }): boolean => {
 	if (options.json && options.jsonFull) {
 		return usageError(options, 'Cannot combine --json with --json-full.')
+	}
+	if (options.tail != null && options.limit != null) {
+		return usageError(options, 'Cannot combine --tail with --limit: --tail <n> is the newest n events, --limit <n> the oldest n.')
 	}
 	return validateCaseFlags(options) && validateMatchOptions(options)
 }
@@ -50,7 +55,8 @@ export const logsCommands: readonly ArgusCommandDefinition[] = [
 			{ flags: '--since <duration>', description: 'Filter by time window (e.g. 10m, 2h, 30s)' },
 			{ flags: '--after <cursor>', description: 'Only return events after this opaque cursor' },
 			{ flags: '--since-epoch <epoch>', description: 'Only return events after this opaque epoch' },
-			{ flags: '--limit <count>', description: 'Maximum number of events' },
+			{ flags: '--limit <count>', description: 'Maximum number of events, oldest first' },
+			{ flags: '--tail <count>', description: 'Only the newest N events' },
 			{ flags: '--json', description: 'Output bounded JSON preview for automation' },
 			{ flags: '--json-full', description: 'Output full JSON (can be very large)' },
 			...outputShapingOptions,
@@ -60,6 +66,7 @@ export const logsCommands: readonly ArgusCommandDefinition[] = [
 			'argus logs app',
 			'argus logs app --after "$c" --levels error --settle',
 			'argus logs app --since 10m --levels error,warning',
+			'argus logs app --tail 20 --levels error',
 			'argus logs app --json',
 			'argus logs app --json-full',
 			'argus logs app --json --fields level,text,source --max-chars 4000',

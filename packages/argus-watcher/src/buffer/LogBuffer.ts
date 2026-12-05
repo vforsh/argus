@@ -31,6 +31,9 @@ export type LogFilters = {
 	 * Timestamp is **epoch milliseconds** (same units as `Date.now()`).
 	 */
 	sinceTs?: number
+
+	/** Keep the newest `limit` matches instead of the oldest (`argus logs --tail`). */
+	newest?: boolean
 }
 
 type EpochWaiter = {
@@ -211,6 +214,7 @@ export class LogBuffer {
 		const firstId = this.events.at(0)?.raw.id ?? this.nextId
 		const boundedLimit = limit < 0 ? Infinity : Math.trunc(limit)
 		const start = Math.max(0, Math.floor(position) - firstId + 1)
+		if (filters.newest) return this.listNewest(start, filters, boundedLimit)
 		for (let index = start; index < this.events.length && events.length < boundedLimit; index++) {
 			const entry = this.events.at(index)!
 			const event = filters.raw ? entry.raw : entry.event
@@ -218,6 +222,29 @@ export class LogBuffer {
 			if (matchesFilters(event, filters)) events.push(event)
 		}
 		return limit < 0 ? events.slice(0, limit) : events
+	}
+
+	/**
+	 * The last `limit` matches from `start` on, oldest first. The enriched view still ends at the first
+	 * entry awaiting enrichment, exactly where the forward listing stops.
+	 */
+	private listNewest(start: number, filters: LogFilters, limit: number): LogEvent[] {
+		let end = this.events.length
+		if (!filters.raw) {
+			for (let index = start; index < end; index++) {
+				if (!this.events.at(index)!.event) {
+					end = index
+					break
+				}
+			}
+		}
+		const events: LogEvent[] = []
+		for (let index = end - 1; index >= start && events.length < limit; index--) {
+			const entry = this.events.at(index)!
+			const event = filters.raw ? entry.raw : entry.event!
+			if (matchesFilters(event, filters)) events.push(event)
+		}
+		return events.reverse()
 	}
 
 	private resolveEpoch(epoch: LogEpoch): number {

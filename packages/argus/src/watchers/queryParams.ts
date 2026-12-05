@@ -25,11 +25,13 @@ const applyQuery = (params: URLSearchParams, query: Record<string, QueryValue>):
 	}
 }
 
-export const appendAfterLimitParams = (params: URLSearchParams, options: { after?: string; limit?: string; sinceEpoch?: string }): void => {
+/** `tail` asks for the newest N matches; `limit` alone keeps the oldest N. Callers reject both together. */
+export const appendAfterLimitParams = (params: URLSearchParams, options: { after?: string; limit?: string; tail?: string; sinceEpoch?: string }): void => {
 	applyQuery(params, {
 		after: options.after,
 		sinceEpoch: options.sinceEpoch,
-		limit: parseNumber(options.limit),
+		limit: parseNumber(options.tail ?? options.limit),
+		newest: options.tail != null ? true : undefined,
 	} satisfies LogsQuery)
 }
 
