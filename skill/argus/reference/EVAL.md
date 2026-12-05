@@ -45,7 +45,7 @@ argus eval app "document.title" --json --out ./result.json
 
 | Flag                         | Effect                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `--timeout <duration>`       | Per-eval deadline enforced in the watcher (default 10s)                                  |
+| `--timeout <duration>`       | Per-eval deadline enforced in the watcher (default 10s); a one-shot `eval` also exits 1 (`eval_watchdog`) once every budget plus 10s has passed |
 | `--no-await`                 | Do not await returned promises                                                           |
 | `--no-return-by-value`       | Return a preview instead of a serialized value                                           |
 | `--body`                     | Treat input as an async function body; use an explicit `return`, declarations stay local |

@@ -1,5 +1,5 @@
 import type { EvalResponse } from '@vforsh/argus-core'
-import { evalWithRetries } from '../eval/evalClient.js'
+import { evalRequestBudgetMs, evalWithRetries } from '../eval/evalClient.js'
 import { createOutput } from '../output/io.js'
 import { resolveWatcherOrExit } from '../watchers/requestWatcher.js'
 import { pollEval } from './evalPolling.js'
@@ -9,6 +9,7 @@ import { parseEvalCommonFlags, prepareEvalExpression, type EvalCommonOptions } f
 import { validateEvalResultFileOptions } from './evalResultOutput.js'
 import { writeExpressionHints } from './evalHints.js'
 import { parsePreReadWaitFlags, runPreReadWait, type PreReadWaitFlags } from './preReadWait.js'
+import { armEvalWatchdog } from './evalWatchdog.js'
 
 /** Options for the eval command. */
 export type EvalOptions = EvalCommonOptions &
@@ -65,16 +66,47 @@ export const runEval = async (id: string | undefined, rawExpression: string | un
 
 	const emitter = createEvalEmitter(options, output, flags.shaping)
 
-	const resolved = await resolveWatcherOrExit({ id }, output)
-	if (!resolved) return
+	// A single eval is bounded by its flags; `--interval` without `--count` polls until stopped by design.
+	const watchdog = polling
+		? undefined
+		: armEvalWatchdog(
+				(wait.settle?.timeoutMs ?? 0) + (wait.until?.timeoutMs ?? 0) + (flags.retryCount + 1) * evalRequestBudgetMs(flags.timeoutMs),
+				id ?? '<id>',
+				output,
+			)
+	try {
+		const resolved = await resolveWatcherOrExit({ id }, output)
+		if (!resolved) return
 
-	const { watcher } = resolved
-	// A bundled scenario carries library code; its setTimeout calls are not the caller's polling.
-	if (!prepared.scenario) writeExpressionHints(prepared.expression, output)
+		const { watcher } = resolved
+		// A bundled scenario carries library code; its setTimeout calls are not the caller's polling.
+		if (!prepared.scenario) writeExpressionHints(prepared.expression, output)
 
-	if (flags.intervalMs == null) {
-		if (!(await runPreReadWait(watcher, wait, output))) return
-		const singleResult = await evalWithRetries({
+		if (flags.intervalMs == null) {
+			if (!(await runPreReadWait(watcher, wait, output))) return
+			const singleResult = await evalWithRetries({
+				watcher,
+				expression: prepared.expression,
+				args: prepared.args,
+				awaitPromise: options.await ?? true,
+				returnByValue: options.returnByValue ?? true,
+				timeoutMs: flags.timeoutMs,
+				failOnException: options.failOnException ?? true,
+				retryCount: flags.retryCount,
+				scenario: prepared.scenario,
+			})
+
+			if (!singleResult.ok) {
+				await emitter.emitError(singleResult)
+				process.exitCode = 1
+				return
+			}
+
+			await emitter.emitSuccess(singleResult.response, false)
+			return
+		}
+
+		const pollResult = await pollEval({
 			watcher,
 			expression: prepared.expression,
 			args: prepared.args,
@@ -84,63 +116,44 @@ export const runEval = async (id: string | undefined, rawExpression: string | un
 			failOnException: options.failOnException ?? true,
 			retryCount: flags.retryCount,
 			scenario: prepared.scenario,
+			intervalMs: flags.intervalMs,
+			count: flags.count,
+			onResult: async (response) => {
+				await emitter.emitSuccess(response, true)
+			},
+			shouldStop: (context) => {
+				if (!untilEvaluator.evaluator) {
+					return { ok: true, matched: false }
+				}
+
+				const untilResult = untilEvaluator.evaluator({
+					result: context.response.result,
+					exception: context.response.exception ?? null,
+					iteration: context.iteration,
+					attempt: context.attempt,
+				})
+
+				return untilResult.ok ? { ok: true, matched: untilResult.matched } : { ok: false, error: untilResult.error }
+			},
 		})
 
-		if (!singleResult.ok) {
-			await emitter.emitError(singleResult)
+		if (pollResult.kind === 'eval-error') {
+			await emitter.emitError(pollResult.failure, true)
 			process.exitCode = 1
 			return
 		}
 
-		await emitter.emitSuccess(singleResult.response, false)
-		return
-	}
+		if (pollResult.kind === 'condition-error') {
+			await emitter.emitError({ kind: 'until', error: pollResult.error }, true)
+			process.exitCode = 1
+			return
+		}
 
-	const pollResult = await pollEval({
-		watcher,
-		expression: prepared.expression,
-		args: prepared.args,
-		awaitPromise: options.await ?? true,
-		returnByValue: options.returnByValue ?? true,
-		timeoutMs: flags.timeoutMs,
-		failOnException: options.failOnException ?? true,
-		retryCount: flags.retryCount,
-		scenario: prepared.scenario,
-		intervalMs: flags.intervalMs,
-		count: flags.count,
-		onResult: async (response) => {
-			await emitter.emitSuccess(response, true)
-		},
-		shouldStop: (context) => {
-			if (!untilEvaluator.evaluator) {
-				return { ok: true, matched: false }
-			}
-
-			const untilResult = untilEvaluator.evaluator({
-				result: context.response.result,
-				exception: context.response.exception ?? null,
-				iteration: context.iteration,
-				attempt: context.attempt,
-			})
-
-			return untilResult.ok ? { ok: true, matched: untilResult.matched } : { ok: false, error: untilResult.error }
-		},
-	})
-
-	if (pollResult.kind === 'eval-error') {
-		await emitter.emitError(pollResult.failure, true)
-		process.exitCode = 1
-		return
-	}
-
-	if (pollResult.kind === 'condition-error') {
-		await emitter.emitError({ kind: 'until', error: pollResult.error }, true)
-		process.exitCode = 1
-		return
-	}
-
-	if (pollResult.kind === 'interrupted') {
-		process.exitCode = 130
+		if (pollResult.kind === 'interrupted') {
+			process.exitCode = 130
+		}
+	} finally {
+		watchdog?.disarm()
 	}
 }
 

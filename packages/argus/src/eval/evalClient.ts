@@ -13,6 +13,9 @@ const DEFAULT_EVAL_TIMEOUT_MS = 10_000
 const REQUEST_TIMEOUT_GRACE_MS = 8_000
 const MIN_SUGGESTED_TIMEOUT_MS = 60_000
 
+/** Longest one eval request may take before the client gives up on it (page deadline plus grace). */
+export const evalRequestBudgetMs = (timeoutMs: number | undefined): number => (timeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS) + REQUEST_TIMEOUT_GRACE_MS
+
 export type EvalOnceInput = {
 	watcher: Pick<WatcherRecord, 'id' | 'host' | 'port'>
 	expression: string
@@ -60,7 +63,7 @@ export const evalOnce = async (input: EvalOnceInput): Promise<EvalOutcome> => {
 		scenario: input.scenario,
 		navigatedFrom: input.navigatedFrom,
 	}
-	const requestTimeoutMs = evalTimeoutMs + REQUEST_TIMEOUT_GRACE_MS
+	const requestTimeoutMs = evalRequestBudgetMs(evalTimeoutMs)
 
 	let response: EvalResponse
 	try {

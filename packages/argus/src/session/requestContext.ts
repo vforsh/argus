@@ -11,6 +11,9 @@ export const withRequestContext = <T>(scope: RequestScope, action: () => Promise
 /** Current request budget; one-shot invocations have no session deadline. */
 export const getRequestContext = (): ArgusRequestContext => requests.getStore() ?? {}
 
+/** Whether this code runs inside one `argus session` / `argus run` request rather than a one-shot CLI call. */
+export const inSessionRequest = (): boolean => requests.getStore() != null
+
 /** Retain mutation uncertainty even if the command outlives its caller. */
 export const markMutationDispatched = (mutation: ArgusMutationDispatch): void => {
 	const scope = requests.getStore()
