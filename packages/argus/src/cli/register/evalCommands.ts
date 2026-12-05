@@ -9,9 +9,13 @@ const runEvalUntil = lazyAction(() => import('../../commands/evalUntil.js').then
 
 const collectValue = (value: string, previous: string[] = []): string[] => [...previous, value]
 
+/** Agents pass `--await` to await a promise; that is already the default, so accept it silently. */
+const awaitDefaultOption: ArgusCommandOption = { flags: '--await', description: 'Await promises (the default)', hidden: true }
+
 /** Leading options shared between `eval` and `eval-until` (help order matters). */
 const sharedEvalHeadOptions = (timeoutDescription: string, exceptionOptions: readonly ArgusCommandOption[]): readonly ArgusCommandOption[] => [
 	{ flags: '--no-await', description: 'Do not await promises' },
+	awaitDefaultOption,
 	{ flags: '--timeout <duration>', description: timeoutDescription },
 	jsonOption,
 	{ flags: '--no-return-by-value', description: 'Disable returnByValue (use preview)' },
@@ -101,6 +105,7 @@ export const evalCommands: readonly ArgusCommandDefinition[] = [
 		],
 		options: [
 			{ flags: '--no-await', description: 'Do not await promise values' },
+			awaitDefaultOption,
 			{ flags: '--timeout <duration>', description: 'Eval timeout for the whole probe (e.g. 10s)' },
 			jsonOption,
 			{ flags: '--fail-on-exception', description: 'Exit 1 when any key threw (default: exit 0, the error is part of the answer)' },

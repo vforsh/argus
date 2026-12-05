@@ -1,6 +1,6 @@
 import type { Command } from 'commander'
 import { defineCommand, type ArgusCommandDefinition } from '../defineCommand.js'
-import { gotoCommand, pageUrlCommand } from './pageCommands.js'
+import { emulationSetCommand, gotoCommand, pageUrlCommand } from './pageCommands.js'
 import { watcherStopCommand } from './watcherCommands.js'
 import { domScrollCommand } from './domCommands.js'
 import { keydownCommand } from './keydownCommand.js'
@@ -10,7 +10,7 @@ const renameExamples = (definition: ArgusCommandDefinition, from: RegExp, to: st
 
 /**
  * Hidden top-level spellings agents keep typing (transcript audits): `argus stop app`, `argus url app`,
- * `argus navigate app <url>`, `argus scroll app --by 0,300`, `argus key app Enter`.
+ * `argus navigate app <url>`, `argus scroll app --by 0,300`, `argus key app Enter`, `argus viewport app --width 390 --height 844`.
  *
  * Hidden commands, not aliases: Commander lists a command's first alias in `argus --help` (`keydown|key`),
  * and an alias on a core command would take the name from a plugin that owns it. Aliases of the copies
@@ -23,6 +23,8 @@ const guessedSpellings: readonly ArgusCommandDefinition[] = [
 	{ ...domScrollCommand, alias: undefined, hidden: true, examples: renameExamples(domScrollCommand, /argus dom (scroll|wheel)/, 'argus scroll') },
 	{ ...keydownCommand, name: 'key', hidden: true },
 	{ ...keydownCommand, name: 'keypress', hidden: true },
+	{ ...emulationSetCommand, name: 'viewport', hidden: true },
+	{ ...emulationSetCommand, name: 'emulate', hidden: true },
 ]
 
 /**

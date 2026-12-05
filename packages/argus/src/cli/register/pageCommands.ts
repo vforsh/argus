@@ -3,6 +3,7 @@ import { listPresetNames } from '../../emulation/devices.js'
 import { collectParam, usageError } from '../validation.js'
 import { actionOptions, jsonOption } from './sharedOptions.js'
 import { lazyAction } from '../lazyAction.js'
+import { foldViewportFlag, viewportFlagOption } from './viewportFlag.js'
 
 const runChromeTargets = lazyAction(() => import('../../commands/chrome.js').then((mod) => mod.runChromeTargets))
 const runChromeOpen = lazyAction(() => import('../../commands/chrome.js').then((mod) => mod.runChromeOpen))
@@ -145,38 +146,43 @@ const initScriptCommand: ArgusCommandDefinition = {
 	],
 }
 
+/** `argus page emulation set`; also registered as the hidden top-level `argus viewport` / `argus emulate`. */
+export const emulationSetCommand: ArgusCommandDefinition = {
+	name: 'set',
+	description: 'Set device emulation on the watcher-attached page',
+	arguments: [{ flags: '[id]', description: 'Watcher ID' }],
+	options: [
+		{ flags: '--device <name>', description: `Device preset (${presetList})` },
+		{ flags: '--width <n>', description: 'Viewport width (px)' },
+		{ flags: '--height <n>', description: 'Viewport height (px)' },
+		{ flags: '--dpr <n>', description: 'Device pixel ratio' },
+		viewportFlagOption,
+		{ flags: '--mobile', description: 'Enable mobile emulation' },
+		{ flags: '--no-mobile', description: 'Disable mobile emulation' },
+		{ flags: '--touch', description: 'Enable touch emulation' },
+		{ flags: '--no-touch', description: 'Disable touch emulation' },
+		{ flags: '--ua <string>', description: 'Override user-agent string' },
+		jsonOption,
+	],
+	configure: (command) => {
+		command.addHelpText(
+			'after',
+			`\nExamples:\n  $ argus page emulation set app --device iphone-14\n  $ argus page emulation set app --width 1600 --height 900\n  $ argus page emulation set app --device pixel-7 --width 500\n  $ argus page emu set app --device desktop-1440\n\nAvailable devices: ${presetList}\n`,
+		)
+	},
+	action: async (id, options) => {
+		if (!foldViewportFlag(options)) return
+		await runPageEmulationSet(id, options)
+	},
+}
+
 const emulationCommand: ArgusCommandDefinition = {
 	name: 'emulation',
 	alias: 'emu',
 	aliases: ['emulate', 'viewport'],
 	description: 'Device emulation controls (viewport, touch, user-agent)',
 	subcommands: [
-		{
-			name: 'set',
-			description: 'Set device emulation on the watcher-attached page',
-			arguments: [{ flags: '[id]', description: 'Watcher ID' }],
-			options: [
-				{ flags: '--device <name>', description: `Device preset (${presetList})` },
-				{ flags: '--width <n>', description: 'Viewport width (px)' },
-				{ flags: '--height <n>', description: 'Viewport height (px)' },
-				{ flags: '--dpr <n>', description: 'Device pixel ratio' },
-				{ flags: '--mobile', description: 'Enable mobile emulation' },
-				{ flags: '--no-mobile', description: 'Disable mobile emulation' },
-				{ flags: '--touch', description: 'Enable touch emulation' },
-				{ flags: '--no-touch', description: 'Disable touch emulation' },
-				{ flags: '--ua <string>', description: 'Override user-agent string' },
-				jsonOption,
-			],
-			configure: (command) => {
-				command.addHelpText(
-					'after',
-					`\nExamples:\n  $ argus page emulation set app --device iphone-14\n  $ argus page emulation set app --width 1600 --height 900\n  $ argus page emulation set app --device pixel-7 --width 500\n  $ argus page emu set app --device desktop-1440\n\nAvailable devices: ${presetList}\n`,
-				)
-			},
-			action: async (id, options) => {
-				await runPageEmulationSet(id, options)
-			},
-		},
+		emulationSetCommand,
 		{
 			name: 'clear',
 			description: 'Clear device emulation (restore defaults)',
@@ -216,7 +222,7 @@ export const pageCommands: readonly ArgusCommandDefinition[] = [
 	{
 		name: 'page',
 		alias: 'tab',
-		description: 'Page/tab management commands',
+		description: 'Page/tab management, including viewport/device emulation (argus page emu set)',
 		subcommands: [
 			{
 				name: 'ls',

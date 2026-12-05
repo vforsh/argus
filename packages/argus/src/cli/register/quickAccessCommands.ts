@@ -5,6 +5,7 @@ import { isCliProvided, resolveOptionsWithConfig } from '../../config/configCont
 import { mergeChromeStartOptionsWithConfig, mergeWatcherStartOptionsWithConfig } from '../../config/mergeConfig.js'
 import { actionOptions, jsonOption, labelFilterOption, watcherLifecycleOptions } from './sharedOptions.js'
 import { usageError } from '../validation.js'
+import { foldViewportFlag, viewportFlagOption } from './viewportFlag.js'
 import { lazyAction } from '../lazyAction.js'
 
 const runList = lazyAction(() => import('../../commands/list.js').then((mod) => mod.runList))
@@ -58,6 +59,7 @@ export const quickAccessCommands: readonly ArgusCommandDefinition[] = [
 			{ flags: '--width <pixels>', description: 'Viewport width in CSS pixels (headless default: 1280)' },
 			{ flags: '--height <pixels>', description: 'Viewport height in CSS pixels (headless default: 900)' },
 			{ flags: '--dpr <number>', description: 'Device pixel ratio (default: 1 when setting a viewport)' },
+			viewportFlagOption,
 			{ flags: '--user-agent <value>', description: 'Startup user agent: regular-chrome or an exact literal value' },
 			{ flags: '--no-mute', description: 'Allow audio playback (Chrome is muted by default)' },
 			{ flags: '--type <type>', description: 'Filter by target type (e.g., page, iframe, worker)' },
@@ -92,7 +94,8 @@ export const quickAccessCommands: readonly ArgusCommandDefinition[] = [
 			'argus start --id app --url localhost:3000 --json',
 		],
 		action: async (options, command) => {
-			const { config: configPath, inject, ...rest } = options
+			if (!foldViewportFlag(options)) return
+			const { config: configPath, inject, viewport: _viewport, ...rest } = options
 			const cliOptions = {
 				...rest,
 				inject: inject ? { file: inject } : undefined,
