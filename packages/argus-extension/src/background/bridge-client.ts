@@ -8,7 +8,8 @@ import { messageEvidence, shouldJournalMessage } from '@vforsh/argus-core/diagno
 import { NATIVE_MESSAGING_PROTOCOL_VERSION, type ExtensionToHost, type HostToExtension } from '../types/messages.js'
 
 export type MessageHandler<Inbound> = (message: Inbound) => void
-export type ConnectionHandler = () => void
+/** `reason` is Chrome's `runtime.lastError` message for the dropped port, when it gave one. */
+export type ConnectionHandler = (reason?: string) => void
 export type BridgeClientOptions = {
 	autoReconnect?: boolean
 }
@@ -81,7 +82,7 @@ export class BridgeClient<Inbound = HostToExtension, Outbound = ExtensionToHost>
 				this.port = null
 
 				if (this.disconnectHandler) {
-					this.disconnectHandler()
+					this.disconnectHandler(error?.message)
 				}
 
 				// Attempt reconnection

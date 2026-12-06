@@ -50,10 +50,11 @@ export class TabBridgeSession {
 	private readonly hostReady = createLatch()
 	private readonly watcherInfoReceived = createLatch()
 	private readonly initialized = createLatch()
-	/** Opens on dispose so pending handshake waits fail fast with the real reason (e.g. protocol mismatch). */
+	/** Opens on dispose or bridge disconnect so pending handshake waits fail fast with the real reason. */
 	private readonly closed = createLatch()
 	private disposed = false
 	private protocolMismatch: string | null = null
+	private hostDisconnect: string | null = null
 	private initializationError: string | null = null
 
 	constructor(tabId: number, debuggerManager: DebuggerManager, events: TabBridgeSessionEvents = {}, options: TabBridgeSessionOptions = {}) {
@@ -67,10 +68,15 @@ export class TabBridgeSession {
 		this.bridgeClient.onMessage((message) => {
 			this.handleMessage(message)
 		})
-		this.bridgeClient.onDisconnect(() => {
+		this.bridgeClient.onDisconnect((reason) => {
 			if (this.disposed) {
 				return
 			}
+			// autoReconnect is off, so a lost bridge ends this session. Close now: a handshake still waiting
+			// would otherwise time out with "did not become ready", because the per-tab queue that runs the
+			// onDisconnect cleanup is held by that same handshake.
+			this.hostDisconnect = `Native host for tab ${this.tabId} disconnected: ${reason ?? 'unknown reason'}`
+			this.closed.signal()
 			this.events.onDisconnect?.()
 		})
 	}
@@ -215,6 +221,9 @@ export class TabBridgeSession {
 		}
 		if (this.protocolMismatch) {
 			throw new Error(this.protocolMismatch)
+		}
+		if (this.hostDisconnect) {
+			throw new Error(this.hostDisconnect)
 		}
 		if (this.disposed) {
 			throw new Error(`Native host session for tab ${this.tabId} is already closed`)
