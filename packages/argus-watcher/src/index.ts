@@ -114,7 +114,11 @@ export type StartWatcherOptions = {
 	heartbeatMs?: number
 	/** Initial emulation state, applied before the first attach is reported and restored on reattach. */
 	emulation?: EmulationState
-	/** Release caller-owned resources after watcher teardown, once for both close() and POST /shutdown. */
+	/**
+	 * Release caller-owned resources after watcher teardown, once for both close() and POST /shutdown.
+	 * Also runs, before `startWatcher` rejects, when startup fails after the source started (port in use,
+	 * registry write); not when it fails earlier (id conflict, invalid options). Keep it idempotent.
+	 */
 	onClose?: () => Promise<void> | void
 	/** `key=value` tags published in the registry record, for filtering `list`/`stop`/`prune`. */
 	labels?: Record<string, string>

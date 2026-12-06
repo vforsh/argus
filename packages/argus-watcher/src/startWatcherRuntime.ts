@@ -1,7 +1,7 @@
 import { LogIngestor } from './buffer/LogIngestor.js'
 import type { LogEnrichment } from './cdp/watcherEvents.js'
 import type { DialogStatus, LogEvent } from '@vforsh/argus-core'
-import { startHttpServer } from './http/server.js'
+import { startHttpServer, type HttpServerHandle } from './http/server.js'
 import { describeHolder, publishWatcher, releaseWatcherId, startRegistryHeartbeat } from './registry/registry.js'
 
 import { ElementRefRegistry } from './cdp/elementRefs.js'
@@ -189,126 +189,136 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 		},
 	})
 
-	initScriptController.bind(getPageSession())
-	netMockController.bind({
-		pageSession: getPageSession(),
-		getSelectedTarget: () => {
-			const context = sourceHandle.getNetFilterContext?.() ?? null
-			const frameId = context?.selectedFrameId ?? null
-			return {
-				frameId,
-				topFrameId: context?.topFrameId ?? null,
-				sessionId: frameId ? (sourceHandle.getFrameSessionId?.(frameId) ?? null) : null,
-			}
-		},
-		childTargetHold: sourceHandle.childTargetHold,
-	})
-
-	/**
-	 * Compose the transport-specific health checks with the ones every session has, so a stalled
-	 * command is explained by layer instead of always reading as a slow expression.
-	 */
-	const diagnoseCdp = (): Promise<CdpHealthDiagnosis> =>
-		diagnoseCdpHealth({
-			watcherId,
-			isAttached: () => sourceHandle.session.isAttached(),
-			probeRenderer: createSessionRendererProbe(sourceHandle.session),
-			getBlockingDialog: () => dialogTracker.getActive(),
-			...sourceHandle.healthChecks,
-		})
-
-	const dialogSession = getPageSession()
-	dialogSession.onEvent('Page.javascriptDialogOpening', (params) => {
-		const dialog = parseDialogStatus(params)
-		if (!dialog) {
-			return
-		}
-		dialogTracker.open(dialog)
-	})
-	dialogSession.onEvent('Page.javascriptDialogClosed', () => {
-		dialogTracker.close()
-	})
-
-	const server = await startHttpServer({
-		host,
-		port,
-		buffer,
-		netBuffer,
-		realtimeNetBuffer,
-		elementRefs,
-		getWatcher: () => record,
-		getCdpStatus: () => cdpStatus,
-		getCounters: () => ({ pageNavigations }),
-		getDialog: () => dialogTracker.getActive(),
-		pageCdpSession: getPageSession(),
-		cdpSession: sourceHandle.session,
-		traceRecorder,
-		screenshotter,
-		recorder,
-		runtimeEditor,
-		emulationController,
-		throttleController,
-		networkThrottleController,
-		visibilityController,
-		netMockController,
-		initScriptController,
-		diagnoseCdp,
-		getNetFilterContext: sourceHandle.getNetFilterContext,
-		getNetActivity: networkCapture ? () => networkCapture.getActivity() : undefined,
-		readBrowserCookies: sourceHandle.readBrowserCookies,
-		sourceHandle: sourceMode === 'extension' ? sourceHandle : undefined,
-		onRequest: (event) => {
-			if (pageConsoleLogging === 'full') {
-				logToPageConsole(`http ${event.endpoint}`)
-			}
-			void events.emit('httpRequested', {
-				...event,
-				watcherId,
-			})
-		},
-		onShutdown: () => {
-			void shutdown.close()
-		},
-		onClientRequest: options.lifecycle?.idleExitMs !== undefined ? () => lifecycle?.trackRequest() ?? (() => {}) : undefined,
-	})
-
-	record.port = server.port
-	netMockController.setBodyServerOrigin(toLoopbackOrigin(host, server.port))
-	sourceHandle.syncWatcherInfo?.({
-		watcherId,
-		watcherHost: host,
-		watcherPort: record.port,
-		watcherPid: process.pid,
-	})
+	// Armed as soon as the sources exist: they start connecting inside createWatcherRuntimeServices, so
+	// any later startup failure (port in use, registry error) must still stop them and run onClose. It used
+	// to be armed after the server bound, and an EADDRINUSE left the source running and the caller's Chrome
+	// behind. Resources acquired from here on start null and are released only if set. POST /shutdown
+	// cannot see `server === null`: startHttpServer resolves straight from the listen callback.
+	let server: HttpServerHandle | null = null
 	let heartbeat: { stop: () => Promise<void> } | null = null
 	shutdown.arm(async () => {
 		closing = true
-		lifecycle?.stop()
-		try {
-			await heartbeat?.stop()
-			indicator.stop()
-			if (cdpStatus.attached) {
-				logToPageConsole('detached (reason=watcher_stopped)')
-			}
-			await sourceHandle.stop()
-			logIngestor.close()
-			sourcemaps.clear()
-			await fileLogger?.close()
-			traceRecorder.onDetached('watcher_stopped')
-			recorder.onDetached('watcher_stopped')
-			await server.close()
-			await releaseWatcherId(record.id, ownerId)
-			events.clearListeners()
-		} finally {
-			// A failed registry release must not leave the caller's browser and profile behind.
-			await options.onClose?.()
-		}
+		// Order matters: the heartbeat drains before the id is released, and the id is released after the
+		// server and source stop, so a restart under the same id cannot race the old process. A failing
+		// step no longer strands the rest: the id is released (and onClose runs) even then.
+		await runEveryStep([
+			() => lifecycle?.stop(),
+			() => heartbeat?.stop(),
+			() => indicator.stop(),
+			() => cdpStatus.attached && logToPageConsole('detached (reason=watcher_stopped)'),
+			() => sourceHandle.stop(),
+			() => logIngestor.close(),
+			() => sourcemaps.clear(),
+			() => fileLogger?.close(),
+			() => traceRecorder.onDetached('watcher_stopped'),
+			() => recorder.onDetached('watcher_stopped'),
+			() => server?.close(),
+			() => releaseWatcherId(record.id, ownerId),
+			() => events.clearListeners(),
+			() => options.onClose?.(),
+		])
 	})
 
+	// Everything between arming and publishing runs under one guard, so a synchronous throw (a bind, a
+	// host_info write) tears down as surely as a rejected listen or registry write.
 	try {
+		initScriptController.bind(getPageSession())
+		netMockController.bind({
+			pageSession: getPageSession(),
+			getSelectedTarget: () => {
+				const context = sourceHandle.getNetFilterContext?.() ?? null
+				const frameId = context?.selectedFrameId ?? null
+				return {
+					frameId,
+					topFrameId: context?.topFrameId ?? null,
+					sessionId: frameId ? (sourceHandle.getFrameSessionId?.(frameId) ?? null) : null,
+				}
+			},
+			childTargetHold: sourceHandle.childTargetHold,
+		})
+
+		/**
+		 * Compose the transport-specific health checks with the ones every session has, so a stalled
+		 * command is explained by layer instead of always reading as a slow expression.
+		 */
+		const diagnoseCdp = (): Promise<CdpHealthDiagnosis> =>
+			diagnoseCdpHealth({
+				watcherId,
+				isAttached: () => sourceHandle.session.isAttached(),
+				probeRenderer: createSessionRendererProbe(sourceHandle.session),
+				getBlockingDialog: () => dialogTracker.getActive(),
+				...sourceHandle.healthChecks,
+			})
+
+		const dialogSession = getPageSession()
+		dialogSession.onEvent('Page.javascriptDialogOpening', (params) => {
+			const dialog = parseDialogStatus(params)
+			if (!dialog) {
+				return
+			}
+			dialogTracker.open(dialog)
+		})
+		dialogSession.onEvent('Page.javascriptDialogClosed', () => {
+			dialogTracker.close()
+		})
+
+		server = await startHttpServer({
+			host,
+			port,
+			buffer,
+			netBuffer,
+			realtimeNetBuffer,
+			elementRefs,
+			getWatcher: () => record,
+			getCdpStatus: () => cdpStatus,
+			getCounters: () => ({ pageNavigations }),
+			getDialog: () => dialogTracker.getActive(),
+			pageCdpSession: getPageSession(),
+			cdpSession: sourceHandle.session,
+			traceRecorder,
+			screenshotter,
+			recorder,
+			runtimeEditor,
+			emulationController,
+			throttleController,
+			networkThrottleController,
+			visibilityController,
+			netMockController,
+			initScriptController,
+			diagnoseCdp,
+			getNetFilterContext: sourceHandle.getNetFilterContext,
+			getNetActivity: networkCapture ? () => networkCapture.getActivity() : undefined,
+			readBrowserCookies: sourceHandle.readBrowserCookies,
+			sourceHandle: sourceMode === 'extension' ? sourceHandle : undefined,
+			onRequest: (event) => {
+				if (pageConsoleLogging === 'full') {
+					logToPageConsole(`http ${event.endpoint}`)
+				}
+				void events.emit('httpRequested', {
+					...event,
+					watcherId,
+				})
+			},
+			onShutdown: () => {
+				void shutdown.close()
+			},
+			onClientRequest: options.lifecycle?.idleExitMs !== undefined ? () => lifecycle?.trackRequest() ?? (() => {}) : undefined,
+		})
+
+		record.port = server.port
+		netMockController.setBodyServerOrigin(toLoopbackOrigin(host, server.port))
+		sourceHandle.syncWatcherInfo?.({
+			watcherId,
+			watcherHost: host,
+			watcherPort: record.port,
+			watcherPid: process.pid,
+		})
 		await publishWatcher(record)
 	} catch (error) {
-		await shutdown.close()
+		// Tear down whatever started, then rethrow the startup error; a teardown failure must not mask it.
+		await shutdown.close().catch((closeError: unknown) => {
+			console.error(`[ArgusWatcher] ${watcherId} teardown after failed startup also failed:`, closeError)
+		})
 		throw error
 	}
 
@@ -337,6 +347,26 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 		watcher: record,
 		events,
 		close: shutdown.close,
+	}
+}
+
+/** Run every teardown step even when one throws, so a failing step cannot strand the ones after it; rethrow the first failure. */
+const runEveryStep = async (steps: ReadonlyArray<() => unknown>): Promise<void> => {
+	const failures: unknown[] = []
+	for (const step of steps) {
+		try {
+			await step()
+		} catch (error) {
+			failures.push(error)
+		}
+	}
+	// Only the first failure propagates; log the rest so a failed onClose (e.g. Chrome that would not
+	// die) is not hidden behind an earlier step's error. Stderr: stdout may be a native-messaging channel.
+	for (const extra of failures.slice(1)) {
+		console.error('[ArgusWatcher] Additional teardown failure:', extra)
+	}
+	if (failures.length > 0) {
+		throw failures[0]
 	}
 }
 

@@ -155,7 +155,7 @@ Per-user config lives at `$ARGUS_HOME/config.json` (default `~/.argus/config.jso
 
 ## Node API
 
-`@vforsh/argus-watcher` exports `startWatcher(options) → { watcher, events, close }`. Events: `cdpAttached`, `cdpDetached`, `httpRequested`. Optional `emulation` is applied before the first attachment is reported; optional `onClose` releases caller-owned resources after teardown, once for both `close()` and `POST /shutdown`. Full runnable example with env-driven options: [start-watcher.ts](../start-watcher.ts).
+`@vforsh/argus-watcher` exports `startWatcher(options) → { watcher, events, close }`. Events: `cdpAttached`, `cdpDetached`, `httpRequested`. Optional `emulation` is applied before the first attachment is reported; optional `onClose` releases caller-owned resources after teardown, once for both `close()` and `POST /shutdown`, and also before `startWatcher` rejects when startup fails after the source started (keep it idempotent). Full runnable example with env-driven options: [start-watcher.ts](../start-watcher.ts).
 
 ```ts
 import { startWatcher } from '@vforsh/argus-watcher'
