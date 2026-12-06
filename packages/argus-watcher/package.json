@@ -28,7 +28,7 @@
 	"dependencies": {
 		"@jridgewell/trace-mapping": "^0.3.31",
 		"@vforsh/argus-core": "^0.5.27",
-		"emittery": "^1.2.0"
+		"emittery": "^1.2.1"
 	},
 	"scripts": {
 		"clean": "node ../../scripts/clean-dist.mjs",

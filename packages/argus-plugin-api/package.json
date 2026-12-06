@@ -22,7 +22,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@vforsh/argus-core": "^0.5.16"
+		"@vforsh/argus-core": "^0.5.27"
 	},
 	"scripts": {
 		"clean": "node ../../scripts/clean-dist.mjs",
@@ -30,9 +30,9 @@
 		"typecheck": "tsc -b --pretty false --noEmit"
 	},
 	"peerDependencies": {
-		"commander": "^14.0.0"
+		"commander": "^14.0.0 || ^15.0.0"
 	},
 	"devDependencies": {
-		"commander": "14.0.2"
+		"commander": "15.1.0"
 	}
 }

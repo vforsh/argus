@@ -22,7 +22,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@vforsh/argus-core": "^0.5.21"
+		"@vforsh/argus-core": "^0.5.27"
 	},
 	"scripts": {
 		"clean": "node ../../scripts/clean-dist.mjs",

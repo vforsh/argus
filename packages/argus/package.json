@@ -8,7 +8,7 @@
 	},
 	"type": "module",
 	"engines": {
-		"node": "^20.19.0 || >=22.12.0"
+		"node": ">=22.12.0"
 	},
 	"bin": {
 		"argus": "dist/argus.js"
@@ -37,9 +37,9 @@
 		"@vforsh/argus-core": "^0.5.27",
 		"@vforsh/argus-plugin-api": "^0.5.3",
 		"@vforsh/argus-watcher": "^0.5.35",
-		"commander": "14.0.2",
-		"esbuild": "0.25.12",
-		"oxfmt": "0.72.0"
+		"commander": "15.1.0",
+		"esbuild": "0.28.2",
+		"oxfmt": "0.81.0"
 	},
 	"scripts": {
 		"clean": "node ../../scripts/clean-dist.mjs",

@@ -15,7 +15,7 @@ const result = await build({
 	metafile: true,
 	format: 'esm',
 	platform: 'node',
-	target: 'node20.19',
+	target: 'node22.12',
 	external: ['esbuild', 'oxfmt'],
 	chunkNames: 'chunks/[name]-[hash]',
 	banner: { js: "import { createRequire as __argusCreateRequire } from 'node:module'; const require = __argusCreateRequire(import.meta.url);" },

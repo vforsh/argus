@@ -17,8 +17,8 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@types/chrome": "^0.0.287",
-		"@vforsh/argus-core": "^0.5.14",
-		"esbuild": "0.25.12"
+		"@types/chrome": "^0.3.10",
+		"@vforsh/argus-core": "^0.5.27",
+		"esbuild": "0.28.2"
 	}
 }
