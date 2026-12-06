@@ -23,7 +23,7 @@ Root `package.json` and `packages/*/package.json` are authoritative.
 - **Build all packages**: `npm run build:packages` (cleans `dist/`, runs `tsc -b`, bundles the CLI). Required before the `argus` bin reflects source changes.
 - **Build one package**: `bun run --cwd packages/<name> build` (e.g. `packages/argus-core`). Building `packages/argus` also builds its referenced packages and re-bundles.
 - **Build extension**: `npm run build:extension`.
-- **Typecheck (full gate)**: `npm run typecheck` (app + shared packages + extension + tests). Focused: `typecheck:app`, `typecheck:packages`, `typecheck:extension`, `typecheck:tests` (`e2e/`, `packages/*/test`, `packages/*/scripts`, and the playground modules they import).
+- **Typecheck (full gate)**: `npm run typecheck` (app + shared packages + extension + tests, with `noUnusedLocals`/`noUnusedParameters`, then `check:workspace-deps`). Focused: `typecheck:app`, `typecheck:packages`, `typecheck:extension`, `typecheck:tests` (`e2e/`, `packages/*/test`, `packages/*/scripts`, and the playground modules they import).
 - **Tests**: see [Verification](#verification).
 - **No lint/format scripts**: there is no `npm run lint` and no formatter on commit. Oxfmt in `packages/argus` is a runtime dependency for code deminify (`src/runtime-code/format.ts`), not repo tooling.
 
@@ -71,7 +71,7 @@ Root `package.json` and `packages/*/package.json` are authoritative.
 - **No new unit tests**: don't add unit tests or unit-test targets. Existing package tests (`npm run test:unit`) may be run. Verify with typecheck, integration/e2e, and playground smoke checks.
 - **After package changes**: rebuild the affected package(s) serially, then typecheck, before testing.
 - **Quick**: `npm run typecheck`.
-- **Focused**: `npm run test:playground` (builds packages, runs `e2e/browser/playground-smoke.test.ts` in a real browser) or `npm run test:unit` (`packages/*/test`, no browser).
+- **Focused**: `npm run test:playground` (builds packages, runs `e2e/browser/playground-smoke.test.ts` in a real browser) or `npm run test:unit` (`packages/*/test`, no browser; console output is silenced, `ARGUS_TEST_LOGS=1` restores it).
 - **Extension**: `npm run test:e2e:extension` for any change to `packages/argus-extension` or the extension source in `argus-watcher`. Runs real Chromium with the unpacked extension and real native hosts in a temp profile. Needs Chrome for Testing/Chromium (branded Chrome 137+ ignores `--load-extension`): found in the Playwright cache or via `ARGUS_E2E_CHROME_BIN`. **Without a binary it skips itself; a green run with a skip warning proves nothing.** `ARGUS_E2E_HEADED=1` to watch.
 - **Full**: `npm run test:e2e` builds packages + extension, runs `test:unit`, then each e2e suite serially, cheapest folder first (`scripts/test-e2e.mjs`; stops at the first failing file). Slow; run when the change warrants it.
 - **Timeouts**: a suite that spawns processes or launches a browser calls `setDefaultTimeout(TIMEOUTS.<tier>)` from `e2e/helpers/timeouts.ts` (covers hooks too). Pass a per-test timeout only when it exceeds the tier.
@@ -101,6 +101,7 @@ Root `package.json` and `packages/*/package.json` are authoritative.
 - **Merging**: `wt merge`'s fallback "Squash commits from …" message fails commitlint. Squash yourself, then let Worktrunk fast-forward: `base=$(git merge-base main HEAD) && git reset --soft "$base" && git add -A && git commit -m "feat: <summary>" && wt merge --no-commit -y`.
 - **Plan files**: if a worktree was created from a plan file, delete it before merging (no confirmation needed).
 - **Publishing**: before `npm publish`, check `npm view <pkg> version`. If the repo version already exists, bump and commit first.
+- **Internal ranges**: a package's range on another workspace package must start at that package's current version (`^<version>`); `check:workspace-deps` enforces it. No `workspace:` ranges: `npm publish` ships them unrewritten.
 - **Extension release asset**: `.github/workflows/release-extension.yml` attaches the extension zip when a GitHub release is published.
 
 ---
