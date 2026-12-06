@@ -62,7 +62,7 @@ export const createStickyController = <TState>(options: StickyControllerOptions<
 	const getState = (): StickyState<TState> => ({ applied, state: desired, lastError })
 
 	/** Run one CDP mutation, recording success or failure in the shared state. */
-	const run = async (session: CdpSessionHandle, action: () => Promise<void>, appliedOnSuccess: boolean): Promise<StickyResult<TState>> => {
+	const run = async (action: () => Promise<void>, appliedOnSuccess: boolean): Promise<StickyResult<TState>> => {
 		try {
 			await action()
 			applied = appliedOnSuccess
@@ -89,7 +89,7 @@ export const createStickyController = <TState>(options: StickyControllerOptions<
 			if (!session?.isAttached()) {
 				return detached()
 			}
-			return await run(session, () => options.apply(session, state), true)
+			return await run(() => options.apply(session, state), true)
 		},
 
 		clearDesired: async (session) => {
@@ -99,7 +99,7 @@ export const createStickyController = <TState>(options: StickyControllerOptions<
 				return detached()
 			}
 			// A successful clear leaves nothing applied, which is why `applied` goes false.
-			return await run(session, () => options.clear(session), false)
+			return await run(() => options.clear(session), false)
 		},
 
 		onAttach: async (session) => {

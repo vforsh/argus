@@ -3,7 +3,7 @@ import type { NetworkRequestSummary } from '@vforsh/argus-core'
 // The wire spelling of these lives with the query shapes in argus-core; re-exported here so the
 // filtering call sites keep their short local names.
 export type { NetParty, NetScope } from '@vforsh/argus-core'
-import type { NetParty, NetScope } from '@vforsh/argus-core'
+import type { NetParty } from '@vforsh/argus-core'
 
 export type NetFilterContext = {
 	sourceMode: 'cdp' | 'extension'

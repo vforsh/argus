@@ -15,7 +15,7 @@ describe('extension-frame-runtime', () => {
 
 		state.frames.set('frame-selected', createFrame({ frameId: 'frame-selected', url: 'https://game.example/frame', title: 'Game Frame' }))
 
-		const changed = reconcileExtensionTargetSelection(createSessionStub(), state, () => {})
+		const changed = reconcileExtensionTargetSelection(state, () => {})
 
 		expect(changed).toBe(true)
 		expect(state.activeFrameId).toBe('frame-selected')
@@ -32,14 +32,14 @@ describe('extension-frame-runtime', () => {
 		setRequestedTargetSelection(state, 'frame-old')
 
 		state.frames.set('frame-old', createFrame({ frameId: 'frame-old', url: 'https://game.example/frame?token=old', title: 'Game Frame' }))
-		reconcileExtensionTargetSelection(createSessionStub(), state, () => {})
+		reconcileExtensionTargetSelection(state, () => {})
 
 		removeExtensionFrame(state, 'frame-old')
 		expect(state.activeFrameId).toBeNull()
 		expect(state.requestedFrameId).toBe('frame-old')
 		// Page.frameDetached reconciles immediately, before a replacement frame is discovered.
-		reconcileExtensionTargetSelection(createSessionStub(), state, () => {})
-		reconcileExtensionTargetSelection(createSessionStub(), state, () => {})
+		reconcileExtensionTargetSelection(state, () => {})
+		reconcileExtensionTargetSelection(state, () => {})
 		expect(state.requestedFrameId).toBe('frame-old')
 		expect(getSelectedExtensionTarget(createSessionStub(), state)).toMatchObject({
 			id: 'frame:1:frame-old',
@@ -53,7 +53,7 @@ describe('extension-frame-runtime', () => {
 
 		state.frames.set('frame-new', createFrame({ frameId: 'frame-new', url: 'https://game.example/frame?token=fresh', title: 'Game Frame' }))
 
-		const changed = reconcileExtensionTargetSelection(createSessionStub(), state, () => {})
+		const changed = reconcileExtensionTargetSelection(state, () => {})
 
 		expect(changed).toBe(true)
 		expect(state.activeFrameId).toBe('frame-new')

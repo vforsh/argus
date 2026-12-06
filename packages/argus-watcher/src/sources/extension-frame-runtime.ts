@@ -94,7 +94,7 @@ export const listExtensionTargets = (session: ExtensionSession, state: Extension
 	return targets
 }
 
-export const reconcileExtensionTargetSelection = (session: ExtensionSession, state: ExtensionFrameState, onTargetChanged: () => void): boolean => {
+export const reconcileExtensionTargetSelection = (state: ExtensionFrameState, onTargetChanged: () => void): boolean => {
 	const resolution = resolveRequestedTarget(state)
 
 	if (resolution.kind === 'page') {

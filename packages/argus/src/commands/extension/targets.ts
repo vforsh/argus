@@ -63,7 +63,7 @@ const resolveExistingExtensionWatcher = async (
 	const output = createOutput(options)
 	const resolved = await resolveWatcher({ id })
 	if (!resolved.ok) {
-		writeResolveFailure(output, options, resolved)
+		emitResolveFailure(output, resolved)
 		return null
 	}
 	if (resolved.watcher.source !== 'extension') {
@@ -76,12 +76,4 @@ const resolveExistingExtensionWatcher = async (
 const filterTargets = (targets: ExtensionTargetSummary[], type?: string): ExtensionTargetSummary[] => {
 	const targetType = type?.trim()
 	return targetType ? targets.filter((target) => target.type === targetType) : targets
-}
-
-const writeResolveFailure = (
-	output: ReturnType<typeof createOutput>,
-	options: ExtensionTargetsOptions,
-	resolved: Exclude<Awaited<ReturnType<typeof resolveWatcher>>, { ok: true }>,
-): void => {
-	emitResolveFailure(output, resolved)
 }

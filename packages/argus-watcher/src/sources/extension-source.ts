@@ -490,7 +490,7 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 	 */
 	function reconcileTargetSelection(session: ExtensionSession): boolean {
 		const state = getOrCreateFrameState(session.tabId)
-		const changed = reconcileExtensionTargetSelection(session, state, () => {
+		const changed = reconcileExtensionTargetSelection(state, () => {
 			emitTargetChanged(session)
 		})
 		targetRecovery.sync(session, state)

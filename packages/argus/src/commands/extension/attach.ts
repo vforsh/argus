@@ -2,7 +2,7 @@ import { emitFailure, emitResolveFailure } from './failures.js'
 import type { ErrorResponse, ExtensionBrowserTab, ExtensionTabActionResponse, ApiResult } from '@vforsh/argus-core'
 import { createOutput } from '../../output/io.js'
 import { fetchWatcherJson } from '../../watchers/requestWatcher.js'
-import { resolveExtensionWatcher, resolveExtensionWatcherForTab } from './resolveExtensionWatcher.js'
+import { resolveExtensionWatcherForTab } from './resolveExtensionWatcher.js'
 import { runExtensionShow } from './show.js'
 import { waitForTabWatcher } from './tabAttach.js'
 import { resolveTabByWatcherId } from './mute.js'
@@ -59,7 +59,7 @@ const runExtensionTabAction = async (action: ExtensionTabAction, options: Extens
 
 	const resolved = await resolveExtensionWatcherForTab(options, watcherId)
 	if (!resolved.ok) {
-		writeResolveFailure(output, options, resolved)
+		emitResolveFailure(output, resolved)
 		return
 	}
 
@@ -171,14 +171,6 @@ const writeTabResolutionFailure = (output: ReturnType<typeof createOutput>, _opt
 		hints: matches.map((tab) => `  ${formatExtensionTabLine(tab)}`),
 		details: { matches },
 	})
-}
-
-const writeResolveFailure = (
-	output: ReturnType<typeof createOutput>,
-	options: ExtensionTabActionOptions,
-	resolved: Exclude<Awaited<ReturnType<typeof resolveExtensionWatcher>>, { ok: true }>,
-): void => {
-	emitResolveFailure(output, resolved)
 }
 
 const writeCommandError = (

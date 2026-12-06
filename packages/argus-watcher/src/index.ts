@@ -14,7 +14,6 @@ import packageJson from '../package.json' with { type: 'json' }
 import { releaseWatcherId, reserveWatcherId, type WatcherIdConflictPolicy } from './registry/registry.js'
 import { createWatcherHandle } from './startWatcherRuntime.js'
 import type { ArgusWatcherEventMap } from './events.js'
-import type { HttpRequestEvent } from './events.js'
 import type { PageIndicatorOptions } from './cdp/pageIndicator.js'
 
 /** Context for the optional log filename builder callback. */

@@ -25,7 +25,7 @@ export const runExtensionSelect = async (id: string | undefined, options: Extens
 
 	const resolved = await resolveWatcher({ id })
 	if (!resolved.ok) {
-		writeResolveFailure(output, options, resolved)
+		emitResolveFailure(output, resolved)
 		return
 	}
 	if (resolved.watcher.source !== 'extension') {
@@ -79,12 +79,4 @@ const writeTargetFailure = (
 		hints: matches.map((target) => `  ${formatExtensionTargetLine(target)}`),
 		details: { matches },
 	})
-}
-
-const writeResolveFailure = (
-	output: ReturnType<typeof createOutput>,
-	_options: ExtensionSelectOptions,
-	resolved: Exclude<Awaited<ReturnType<typeof resolveWatcher>>, { ok: true }>,
-): void => {
-	emitResolveFailure(output, resolved)
 }
