@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { delay } from '@vforsh/argus-core'
 import { enableExtensionDeveloperMode } from '../helpers/extensionDeveloperMode.js'
+import { waitFor } from '../helpers/poll.js'
 import { liveExtensionTest, resolveTestChromeBin, startExtensionHarness, type ExtensionHarness } from '../helpers/extensionHarness.js'
 import { makeTempDir, removeDir } from '../helpers/tempDir.js'
 import { TIMEOUTS } from '../helpers/timeouts.js'
@@ -27,25 +28,34 @@ afterAll(async () => {
 
 type Doctor = { diagnostics: { control: { connected: boolean; pid: number }; journal: Array<{ session: string; operation: string }> } | null }
 
+// ARGUS_E2E_SLOW=1 keeps a 40s window with no CLI requests or worker DevTools session before each check.
+// Native ports may keep the worker alive; that verifies idle recovery, not forced suspension or a claim
+// about Chrome's termination policy. By default the test polls instead: `ext doctor` only reads
+// diagnostics, so it cannot cause the reconnect it waits for.
+const IDLE_MS = process.env.ARGUS_E2E_SLOW === '1' ? 40_000 : 0
+
+const waitForDoctor = async (done: (doctor: Doctor) => boolean): Promise<Doctor> => {
+	if (IDLE_MS > 0) await delay(IDLE_MS)
+	return waitFor(() => harness.cliJson<Doctor>('ext', 'doctor', '--json'), done, { timeoutMs: 60_000, intervalMs: 1_000, ignoreErrors: true })
+}
+
+const bootSessions = (doctor: Doctor) =>
+	new Set(doctor.diagnostics?.journal.filter((event) => event.operation === 'worker.boot').map((event) => event.session)).size
+
 liveTest(
-	'real reload and native-host crash preserve evidence and recover after idle without keepalive requests',
+	'real reload and native-host crash recover and preserve evidence (request-free idles with ARGUS_E2E_SLOW=1)',
 	async () => {
 		const before = await harness.cliJson<Doctor>('ext', 'doctor', '--json')
 		expect(before.diagnostics?.control.connected).toBe(true)
 		// Wait for the preceding boot to reach storage before issuing a supported runtime reload.
 		await delay(500)
 		await harness.evaluateInExtension('setTimeout(() => chrome.runtime.reload(), 100); true')
-		// No CLI requests or worker DevTools session for 40s. Native ports may keep the worker alive;
-		// this verifies idle recovery, not forced suspension or a claim about Chrome's termination policy.
-		await delay(40_000)
-		const reloaded = await harness.cliJson<Doctor>('ext', 'doctor', '--json')
+		const reloaded = await waitForDoctor((doctor) => doctor.diagnostics?.control.connected === true && bootSessions(doctor) >= 2)
 		expect(reloaded.diagnostics?.control.connected).toBe(true)
-		const boots = reloaded.diagnostics!.journal.filter((event) => event.operation === 'worker.boot')
-		expect(new Set(boots.map((event) => event.session)).size).toBeGreaterThanOrEqual(2)
+		expect(bootSessions(reloaded)).toBeGreaterThanOrEqual(2)
 		const pid = reloaded.diagnostics!.control.pid
 		process.kill(pid, 'SIGKILL') // Real isolated native host crash. No simulation of messaging here.
-		await delay(40_000)
-		const recovered = await harness.cliJson<Doctor>('ext', 'doctor', '--json')
+		const recovered = await waitForDoctor((doctor) => doctor.diagnostics?.control.connected === true && doctor.diagnostics.control.pid !== pid)
 		expect(recovered.diagnostics?.control.connected).toBe(true)
 		expect(recovered.diagnostics?.control.pid).not.toBe(pid)
 		const out = path.join(root, 'after-crash')
@@ -72,6 +82,6 @@ liveTest(
 		)
 		expect(result).toMatchObject({ controlReady: true, attachment: true, execution: 'passed' })
 	},
-	// Two deliberate 40s idles leave too little of the extension tier for the CLI round-trips around them.
+	// With ARGUS_E2E_SLOW=1, two deliberate 40s idles leave too little of the extension tier for the CLI round-trips around them.
 	180_000,
 )
