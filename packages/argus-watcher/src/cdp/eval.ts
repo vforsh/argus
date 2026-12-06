@@ -115,8 +115,20 @@ const withEvalDeadline = (session: CdpSessionHandle, timeoutMs: number | undefin
 	const deadline = Date.now() + timeoutMs
 	return {
 		isAttached: () => session.isAttached(),
-		sendAndWait: (method, params, options) =>
-			session.sendAndWait(method, params, options?.timeoutMs == null ? options : { ...options, timeoutMs: Math.max(1, deadline - Date.now()) }),
+		sendAndWait: async (method, params, options) => {
+			if (options?.timeoutMs == null) return session.sendAndWait(method, params, options)
+			const sliceMs = Math.max(1, deadline - Date.now())
+			try {
+				return await session.sendAndWait(method, params, { ...options, timeoutMs: sliceMs })
+			} catch (error) {
+				// Name the eval's budget, not the slice of it this call had left ("timed out after 3ms" for a 5s eval).
+				const sliceSuffix = `timed out after ${sliceMs}ms`
+				if (error instanceof Error && error.message.endsWith(sliceSuffix)) {
+					error.message = `${error.message.slice(0, -sliceSuffix.length)}timed out after ${timeoutMs}ms`
+				}
+				throw error
+			}
+		},
 		onEvent: (method, handler) => session.onEvent(method, handler),
 		getTargetContext: () => session.getTargetContext(),
 		getReadyTargetContext: () => session.getReadyTargetContext(),
