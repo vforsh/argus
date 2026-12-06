@@ -15,6 +15,10 @@
  *   the Playwright browser cache) and skips the suite when none is available.
  * - `--use-mock-keychain` is mandatory on macOS: without it Chrome for Testing blocks on
  *   a Keychain prompt before the profile is even created.
+ * - `--disable-renderer-backgrounding` / `--disable-backgrounding-occluded-windows` (Playwright
+ *   passes both by default): without them a hidden tab's renderer answers Runtime/Page commands
+ *   in 0.2–3s instead of ~1ms, so attaching a background tab could overrun the extension's 8s
+ *   watcher-initialization wait. Hidden tabs still report `visibilityState: 'hidden'`.
  */
 import { test } from 'bun:test'
 import fs from 'node:fs'
@@ -255,6 +259,8 @@ const spawnChrome = (chromeBin: string, userDataDir: string, startupUrl: string,
 		'--no-first-run',
 		'--no-default-browser-check',
 		'--disable-background-timer-throttling',
+		'--disable-renderer-backgrounding',
+		'--disable-backgrounding-occluded-windows',
 		'--use-mock-keychain',
 		'--password-store=basic',
 		...(headed ? [] : ['--headless=new']),
