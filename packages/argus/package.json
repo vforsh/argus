@@ -1,6 +1,6 @@
 {
 	"name": "@vforsh/argus",
-	"version": "0.5.45",
+	"version": "0.5.46",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/vforsh/argus.git",
@@ -33,10 +33,10 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@vforsh/argus-client": "^0.5.8",
+		"@vforsh/argus-client": "^0.5.9",
 		"@vforsh/argus-core": "^0.5.27",
-		"@vforsh/argus-plugin-api": "^0.5.3",
-		"@vforsh/argus-watcher": "^0.5.35",
+		"@vforsh/argus-plugin-api": "^0.5.4",
+		"@vforsh/argus-watcher": "^0.5.36",
 		"commander": "15.1.0",
 		"esbuild": "0.28.2",
 		"oxfmt": "0.81.0"

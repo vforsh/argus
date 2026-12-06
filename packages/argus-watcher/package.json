@@ -1,6 +1,6 @@
 {
 	"name": "@vforsh/argus-watcher",
-	"version": "0.5.35",
+	"version": "0.5.36",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/vforsh/argus.git",
