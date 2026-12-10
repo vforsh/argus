@@ -99,8 +99,8 @@ export const startCdpWatcher = (options: CdpWatcherOptions): CdpWatcherHandle =>
 		options.onLog(captured.event, captured.enrich)
 	})
 
-	session.onEvent('Page.frameNavigated', (params) => {
-		if (!currentTarget) {
+	session.onEvent('Page.frameNavigated', (params, meta) => {
+		if (!currentTarget || meta.sessionId) {
 			return
 		}
 		const navigation = parseNavigation(params)
@@ -116,8 +116,8 @@ export const startCdpWatcher = (options: CdpWatcherOptions): CdpWatcherHandle =>
 		options.onPageNavigation?.({ url: navigation.url, title: currentTarget.title ?? null })
 	})
 
-	session.onEvent('Page.navigatedWithinDocument', (params) => {
-		if (!currentTarget || !params.url || (topFrameId != null && params.frameId !== topFrameId)) {
+	session.onEvent('Page.navigatedWithinDocument', (params, meta) => {
+		if (!currentTarget || meta.sessionId || !params.url || (topFrameId != null && params.frameId !== topFrameId)) {
 			return
 		}
 		// Same-document: the URL changed but the document did not. Deliberately not a page
@@ -126,8 +126,8 @@ export const startCdpWatcher = (options: CdpWatcherOptions): CdpWatcherHandle =>
 		emitAttachedStatus()
 	})
 
-	session.onEvent('Page.domContentEventFired', () => {
-		if (!currentTarget) {
+	session.onEvent('Page.domContentEventFired', (_params, meta) => {
+		if (!currentTarget || meta.sessionId) {
 			return
 		}
 		// The new document's title does not exist yet at frameNavigated time; refresh it once the

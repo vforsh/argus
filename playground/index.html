@@ -139,6 +139,7 @@
 			<h2>Network</h2>
 			<div class="btn-row">
 				<button data-testid="btn-fetch-echo" onclick="doFetch('/api/echo')">GET /api/echo (200)</button>
+				<button data-testid="btn-fetch-cached" onclick="doFetch('/api/cached')">GET /api/cached (max-age=3600)</button>
 				<button data-testid="btn-fetch-slow" onclick="doFetch('/api/slow')">GET /api/slow (2s)</button>
 				<button data-testid="btn-fetch-error" onclick="doFetch('/api/error')">GET /api/error (500)</button>
 				<button data-testid="btn-fetch-missing" onclick="doFetch('/api/missing')">GET /api/missing (404, mock target)</button>

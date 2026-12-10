@@ -166,6 +166,7 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 		dialogTracker.clear()
 		runtimeEditor?.rebind()
 		networkCapture?.onDetached()
+		networkThrottleController.onDetach()
 		netMockController.onDetach()
 		initScriptController.onDetach()
 		indicator.onDetach()
@@ -223,6 +224,11 @@ export const createWatcherHandle = async (options: StartWatcherOptions, watcherI
 	// host_info write) tears down as surely as a rejected listen or registry write.
 	try {
 		initScriptController.bind(getPageSession())
+		networkThrottleController.bind({
+			pageSession: getPageSession(),
+			childTargetHold: sourceHandle.childTargetHold,
+			listChildSessionIds: sourceHandle.listChildSessionIds,
+		})
 		netMockController.bind({
 			pageSession: getPageSession(),
 			getSelectedTarget: () => {

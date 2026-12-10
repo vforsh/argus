@@ -112,7 +112,7 @@ export const createNetMockController = (options: NetMockControllerOptions = {}):
 	/** Move interception to the scopes active rules need, and hold new iframes only while a `selected` rule could miss them. */
 	const reconcile = (reset = false): Promise<boolean> => {
 		const scopes = getActiveScopes(rules)
-		childTargetHold?.setEnabled(scopes.has('selected'))
+		childTargetHold?.setEnabled('net-mock', scopes.has('selected'))
 		return interception.reconcile(scopes, reset)
 	}
 

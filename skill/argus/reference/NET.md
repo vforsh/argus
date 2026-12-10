@@ -50,7 +50,7 @@ argus net watch app --reload --ignore-cache --ignore-pattern /poll --max-timeout
 argus net watch app --settle 2s --no-clear                   # keep buffer, wait for quiet only
 ```
 
-Slow-network runs: `argus throttle net set app --preset slow-4g` ([PAGE.md](./PAGE.md)) holds across these reloads until `throttle net clear`.
+Slow-network / cache-disabled runs: `argus throttle net set app --preset slow-4g --no-cache` (or `--no-cache` alone, `--bypass-service-worker`; [PAGE.md](./PAGE.md)) holds across these reloads until `throttle net clear`.
 
 `--settle` is the quiet window (no new matching requests); `--settle-after <expr>` delays the countdown until the expression is truthy; `--max-timeout` caps the whole wait.
 

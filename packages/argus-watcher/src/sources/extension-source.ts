@@ -58,7 +58,7 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 	}
 	let currentSession: ExtensionSession | null = null
 	let stopping = false
-	let childHoldEnabled = false
+	const childHoldOwners = new Set<string>()
 	const childWaitingHandlers = new Set<(sessionId: string) => Promise<void>>()
 	const frameStateByTabId = new Map<number, ExtensionFrameState>()
 	const delegatingSessions = new Set<DelegatingSessionController>()
@@ -90,7 +90,7 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 			rebindDelegatingSessions()
 			seedFrameState(session)
 			// The extension keeps the hold per attachment; a fresh attachment starts without it.
-			if (childHoldEnabled) {
+			if (childHoldOwners.size > 0) {
 				sessionManager.setChildTargetHold(session.tabId, true)
 			}
 			void bootstrapAttachedSession(session)
@@ -284,13 +284,16 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 			}
 		},
 		childTargetHold: {
-			setEnabled: (enabled) => {
-				if (childHoldEnabled === enabled) {
-					return
+			setEnabled: (owner, enabled) => {
+				const wasEnabled = childHoldOwners.size > 0
+				if (enabled) {
+					childHoldOwners.add(owner)
+				} else {
+					childHoldOwners.delete(owner)
 				}
-				childHoldEnabled = enabled
-				if (currentSession) {
-					sessionManager.setChildTargetHold(currentSession.tabId, enabled)
+				const isEnabled = childHoldOwners.size > 0
+				if (isEnabled !== wasEnabled && currentSession) {
+					sessionManager.setChildTargetHold(currentSession.tabId, isEnabled)
 				}
 			},
 			onWaiting: (handler) => {
@@ -308,6 +311,25 @@ export const createExtensionSource = (options: ExtensionSourceOptions): CdpSourc
 
 			const state = frameStateByTabId.get(session.tabId)
 			return state?.frames.get(frameId)?.sessionId ?? null
+		},
+		listChildSessionIds: () => {
+			const session = currentSession
+			if (!session) {
+				return []
+			}
+
+			const state = frameStateByTabId.get(session.tabId)
+			if (!state) {
+				return []
+			}
+
+			const ids = new Set<string>()
+			for (const frame of state.frames.values()) {
+				if (frame.sessionId) {
+					ids.add(frame.sessionId)
+				}
+			}
+			return [...ids]
 		},
 		syncWatcherInfo: (info) => {
 			hostInfo.watcherId = info.watcherId

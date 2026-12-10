@@ -110,6 +110,9 @@ export type ThrottleNetSetOptions = {
 	latency?: string
 	down?: string
 	up?: string
+	/** Commander sets this to true when `--no-cache` is omitted; `false` means `--no-cache` was passed. */
+	cache?: boolean
+	bypassServiceWorker?: boolean
 	json?: boolean
 }
 
@@ -140,7 +143,7 @@ export const runThrottleNetSet = defineWatcherCommand<ThrottleNetSetOptions, Net
 	},
 })
 
-/** Resolve the desired conditions from `--preset` plus per-value overrides; warns and returns null on bad input. */
+/** Resolve the desired conditions from `--preset`, per-value overrides, and cache/SW flags; warns and returns null on bad input. */
 const buildNetworkConditions = (options: ThrottleNetSetOptions, output: Output): NetworkThrottleState | null => {
 	const base = resolveNetworkPreset(options.preset, output)
 	if (!base) {
@@ -154,13 +157,21 @@ const buildNetworkConditions = (options: ThrottleNetSetOptions, output: Output):
 		return null
 	}
 
+	const toggles: Partial<Pick<NetworkThrottleState, 'cacheDisabled' | 'bypassServiceWorker'>> = {
+		...(options.cache === false ? { cacheDisabled: true } : {}),
+		...(options.bypassServiceWorker === true ? { bypassServiceWorker: true } : {}),
+	}
+	const hasToggles = toggles.cacheDisabled === true || toggles.bypassServiceWorker === true
+
 	const overridden = latencyMs !== undefined || downloadKbps !== undefined || uploadKbps !== undefined
 	if (!overridden) {
-		if (!options.preset) {
-			output.writeWarn(`Provide --preset <${NETWORK_THROTTLE_PRESET_NAMES.join('|')}> or at least one of --latency, --down, --up`)
+		if (!options.preset && !hasToggles) {
+			output.writeWarn(
+				`Provide --preset <${NETWORK_THROTTLE_PRESET_NAMES.join('|')}> or at least one of --latency, --down, --up, --no-cache, --bypass-service-worker`,
+			)
 			return null
 		}
-		return base
+		return { ...base, ...toggles }
 	}
 	if (base.offline) {
 		output.writeWarn('--preset offline fails every request; it cannot be combined with --latency, --down, or --up')
@@ -173,9 +184,12 @@ const buildNetworkConditions = (options: ThrottleNetSetOptions, output: Output):
 		latencyMs: latencyMs ?? base.latencyMs,
 		downloadKbps: downloadKbps ?? base.downloadKbps,
 		uploadKbps: uploadKbps ?? base.uploadKbps,
+		...toggles,
 	}
-	if (conditions.latencyMs === 0 && conditions.downloadKbps === undefined && conditions.uploadKbps === undefined) {
-		output.writeWarn('Nothing to throttle: --latency 0 with no --down or --up. Use `argus throttle net clear` to restore normal conditions.')
+	if (!hasTrafficShaping(conditions) && !hasToggles) {
+		output.writeWarn(
+			'Nothing to throttle: --latency 0 with no --down, --up, --no-cache, or --bypass-service-worker. Use `argus throttle net clear` to restore normal conditions.',
+		)
 		return null
 	}
 	return conditions
@@ -212,12 +226,29 @@ const parseNetworkValue = (raw: string | undefined, flag: string, { allowZero }:
 }
 
 const formatNetworkConditions = (state: NetworkThrottleState): string => {
-	if (state.offline) {
-		return 'offline'
+	const extras: string[] = []
+	if (state.cacheDisabled) {
+		extras.push('cache disabled')
 	}
+	if (state.bypassServiceWorker) {
+		extras.push('bypass service worker')
+	}
+
+	if (state.offline) {
+		return ['offline', ...extras].join(', ')
+	}
+
+	if (!hasTrafficShaping(state) && extras.length > 0) {
+		return extras.join(', ')
+	}
+
 	const parts = [`${state.latencyMs}ms latency`, `${formatKbps(state.downloadKbps)} down`, `${formatKbps(state.uploadKbps)} up`]
-	return state.preset ? `${state.preset} (${parts.join(', ')})` : parts.join(', ')
+	const base = state.preset ? `${state.preset} (${parts.join(', ')})` : parts.join(', ')
+	return [base, ...extras].join(', ')
 }
+
+const hasTrafficShaping = (state: NetworkThrottleState): boolean =>
+	state.latencyMs > 0 || state.downloadKbps !== undefined || state.uploadKbps !== undefined
 
 const formatKbps = (kbps: number | undefined): string => (kbps === undefined ? 'unlimited' : `${kbps} kbps`)
 

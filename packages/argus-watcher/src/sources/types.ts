@@ -130,6 +130,8 @@ export type CdpSourceHandle = {
 	childTargetHold?: CdpChildTargetHold
 	/** Resolve the child CDP session that owns a given frame (extension mode only). */
 	getFrameSessionId?: (frameId: string) => string | null
+	/** List distinct child CDP session ids currently attached to the tab (extension mode only). */
+	listChildSessionIds?: () => string[]
 	/** Stop the source and clean up resources. */
 	stop: () => Promise<void>
 	/** List available targets (extension mode only). */
@@ -159,7 +161,8 @@ export type CdpSourceHandle = {
 
 /** See {@link CdpSourceHandle.childTargetHold}. */
 export type CdpChildTargetHold = {
-	setEnabled: (enabled: boolean) => void
+	/** Enable or disable holding new child targets for a named owner; stays on while any owner wants it. */
+	setEnabled: (owner: string, enabled: boolean) => void
 	/** Run before a held child resumes; receives the child's CDP session id. */
 	onWaiting: (handler: (sessionId: string) => Promise<void>) => () => void
 }

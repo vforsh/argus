@@ -194,7 +194,7 @@ const netMockCommand: ArgusCommandDefinition = {
 
 const netCacheCommand: ArgusCommandDefinition = {
 	name: 'cache',
-	description: 'Browser HTTP cache',
+	description: 'Browser HTTP cache (one-shot clear; use `throttle net set --no-cache` to keep cache disabled)',
 	subcommands: [
 		{
 			name: 'clear',

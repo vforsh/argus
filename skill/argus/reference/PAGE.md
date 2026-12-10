@@ -71,12 +71,14 @@ Devices: `iphone-14`, `iphone-15-pro-max`, `pixel-7`, `ipad-mini`, `desktop-1440
 ```bash
 argus throttle set app 4        # CPU: 4× slowdown; 1 = none
 argus throttle clear app        # CPU only
-argus throttle status app       # CPU and network; --json adds a `network` block
+argus throttle status app       # CPU and network; --json adds a `network` block (including cacheDisabled / bypassServiceWorker)
 
 argus throttle net set app --preset slow-4g                    # fast-4g | slow-4g | 3g | offline
-argus throttle net set app --latency 300 --down 1500 --up 750  # ms, kbps, kbps; an omitted cap is unlimited
+argus throttle net set app --no-cache                          # DevTools "Disable cache" (also disables CORS preflight cache)
+argus throttle net set app --preset slow-4g --no-cache         # combine throttling with cache disabled
+argus throttle net set app --latency 300 --down 1500 --up 750 --no-cache --bypass-service-worker
 argus throttle net set app --preset 3g --latency 500           # preset with one value overridden
-argus throttle net clear app
+argus throttle net clear app                                   # restores network, HTTP cache, and service workers
 ```
 
 | Preset    | Latency  | Down      | Up        |
@@ -86,12 +88,12 @@ argus throttle net clear app
 | `3g`      | 2000 ms  | 400 kbps  | 400 kbps  |
 | `offline` | —        | —         | —         |
 
-`offline` fails every request and flips `navigator.onLine` to `false`.
+`offline` fails every request and flips `navigator.onLine` to `false`. `--no-cache` disables the HTTP cache (including Chrome's CORS preflight cache, so cross-origin fetches with custom headers send `OPTIONS` every time). `--bypass-service-worker` bypasses service workers for network requests.
 
 - **Sticky**: both throttles are owned by the watcher and hold until cleared, across `eval`, `reload`, navigation, and detach/re-attach. Set while detached, they are queued and applied on attach. They end with the watcher.
 - **Set replaces**: each `throttle net set` states the full conditions; nothing carries over from the previous set.
-- **Cold loads**: pair with `argus net cache clear app` ([NET.md](./NET.md)); a throttled load served from cache measures nothing.
-- **Scope**: the network throttle covers the page target. Out-of-process iframes and workers keep their normal network; a CDP watcher attached directly to an iframe (`--type iframe`) throttles that iframe.
+- **Cold loads**: `--no-cache` keeps the cache off for every request until `throttle net clear`; use `argus net cache clear app` ([NET.md](./NET.md)) for a one-shot browser profile cache flush.
+- **Scope**: applies to the page target and propagates to child iframe/worker sessions in CDP mode (and auto-attached child iframes in extension mode). A CDP watcher attached directly to an iframe (`--type iframe`) applies to that iframe and its children.
 
 ## Dialogs
 

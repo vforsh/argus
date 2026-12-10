@@ -269,6 +269,8 @@ export type CdpCommandMap = {
 	'Network.getCookies': Command<{ urls?: string[] }, { cookies?: CdpCookie[] }>
 	'Network.getRequestPostData': Command<{ requestId: string }, { postData?: unknown }>
 	'Network.getResponseBody': Command<{ requestId: string }, { body?: string; base64Encoded?: boolean }>
+	'Network.setBypassServiceWorker': Command<{ bypass: boolean }, unknown>
+	'Network.setCacheDisabled': Command<{ cacheDisabled: boolean }, unknown>
 	'Network.setCookie': Command<CdpCookieParam, { success?: boolean }>
 	'Network.setCookies': Command<{ cookies: CdpCookieParam[] }, unknown>
 
@@ -336,6 +338,7 @@ export type CdpCommandMap = {
 	>
 	'Runtime.releaseObjectGroup': Command<{ objectGroup: string }, unknown>
 	'Runtime.removeBinding': Command<{ name: string }, unknown>
+	'Runtime.runIfWaitingForDebugger': Command<NoParams, unknown>
 
 	// --- Storage ---
 	'Storage.clearDataForOrigin': Command<{ origin: string; storageTypes: string }, unknown>
@@ -347,6 +350,15 @@ export type CdpCommandMap = {
 	'Target.getTargetInfo': Command<
 		{ targetId?: string },
 		{ targetInfo?: { targetId: string; type: string; url: string; title: string; browserContextId?: string } }
+	>
+	'Target.setAutoAttach': Command<
+		{
+			autoAttach: boolean
+			waitForDebuggerOnStart: boolean
+			flatten?: boolean
+			filter?: Array<{ type?: string; exclude?: boolean }>
+		},
+		unknown
 	>
 
 	// --- Tracing ---
@@ -455,6 +467,14 @@ export type CdpEventMap = {
 	'Runtime.executionContextCreated': { context?: { id?: number; name?: string; origin?: string; auxData?: Record<string, unknown> } }
 	'Runtime.executionContextDestroyed': { executionContextId?: number }
 	'Runtime.executionContextsCleared': Record<string, never>
+
+	// --- Target ---
+	'Target.attachedToTarget': {
+		sessionId?: string
+		targetInfo?: { targetId?: string; type?: string; title?: string; url?: string }
+		waitingForDebugger?: boolean
+	}
+	'Target.detachedFromTarget': { sessionId?: string; targetId?: string }
 
 	// --- Tracing ---
 	'Tracing.dataCollected': { value?: unknown[] }

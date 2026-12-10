@@ -69,9 +69,21 @@ const startSse = (res: http.ServerResponse): void => {
 	})
 }
 
+let cachedApiHits = 0
+
 const apiRoutes: Record<string, (res: http.ServerResponse) => void> = {
 	'/api/echo': (res) => {
 		json(res, 200, { ok: true, message: 'echo', ts: Date.now() })
+	},
+	'/api/cached': (res) => {
+		cachedApiHits += 1
+		const payload = JSON.stringify({ ok: true, hit: cachedApiHits, ts: Date.now() })
+		res.writeHead(200, {
+			'Content-Type': 'application/json; charset=utf-8',
+			'Content-Length': Buffer.byteLength(payload),
+			'Cache-Control': 'public, max-age=3600',
+		})
+		res.end(payload)
 	},
 	'/api/slow': (res) => {
 		setTimeout(() => {

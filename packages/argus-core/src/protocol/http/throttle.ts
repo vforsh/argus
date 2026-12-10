@@ -91,6 +91,10 @@ export type NetworkThrottleState = {
 	uploadKbps?: number
 	/** Preset the conditions were taken from; absent once any value was set by hand. */
 	preset?: NetworkThrottlePreset
+	/** Disable the HTTP cache (including CORS preflight cache), matching DevTools "Disable cache". */
+	cacheDisabled?: boolean
+	/** Bypass service workers for network requests, matching DevTools "Bypass for network". */
+	bypassServiceWorker?: boolean
 }
 
 /** Conditions behind each preset. The 3G/4G values are the ones Chrome DevTools uses under the same names. */
@@ -148,14 +152,27 @@ export const networkThrottleRequestSchema = defineProtocolSchema<NetworkThrottle
 		downloadKbps: optionalNumber,
 		uploadKbps: optionalNumber,
 		preset: (source, key) => optionalEnum(source, key, NETWORK_THROTTLE_PRESET_NAMES),
+		cacheDisabled: optionalBoolean,
+		bypassServiceWorker: optionalBoolean,
 	})
 	if (!parsed.ok) return parsed
-	const { offline = false, latencyMs = 0, downloadKbps, uploadKbps, preset } = parsed.value
+	const { offline = false, latencyMs = 0, downloadKbps, uploadKbps, preset, cacheDisabled, bypassServiceWorker } = parsed.value
 
 	// A cap of 0 would read as "block everything"; that is what `offline` is for.
 	if ((downloadKbps ?? 1) <= 0 || (uploadKbps ?? 1) <= 0) {
 		return invalidProtocolPayload('downloadKbps and uploadKbps must be > 0 (omit a cap for unlimited)')
 	}
 
-	return validProtocolPayload({ action, conditions: compact({ offline, latencyMs, downloadKbps, uploadKbps, preset }) })
+	return validProtocolPayload({
+		action,
+		conditions: compact({
+			offline,
+			latencyMs,
+			downloadKbps,
+			uploadKbps,
+			preset,
+			cacheDisabled: cacheDisabled ? true : undefined,
+			bypassServiceWorker: bypassServiceWorker ? true : undefined,
+		}),
+	})
 })

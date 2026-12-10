@@ -112,7 +112,7 @@ export const createCdpSessionHandle = (): CdpSessionController => {
 				}
 				pendingRequests.set(id, pending)
 				try {
-					socket.send(JSON.stringify({ id, method, params }))
+					socket.send(JSON.stringify({ id, method, params, ...(options?.sessionId ? { sessionId: options.sessionId } : {}) }))
 				} catch (error) {
 					pendingRequests.delete(id)
 					if (pending.timer) {
@@ -135,6 +135,7 @@ export const createCdpSessionHandle = (): CdpSessionController => {
 				error?: { message?: string } | null
 				method?: string
 				params?: unknown
+				sessionId?: string
 			}
 
 			if (payload.id != null) {
@@ -163,7 +164,7 @@ export const createCdpSessionHandle = (): CdpSessionController => {
 					try {
 						// Dispatch is untyped by construction: the wire carries an arbitrary method
 						// string, and the handler's payload type was checked at registration.
-						;(handler as CdpEventHandler<CdpEvent>)(payload.params as CdpEventPayload<CdpEvent>, { sessionId: null })
+						;(handler as CdpEventHandler<CdpEvent>)(payload.params as CdpEventPayload<CdpEvent>, { sessionId: payload.sessionId ?? null })
 					} catch {
 						// Ignore handler errors to keep dispatch resilient.
 					}

@@ -10,23 +10,27 @@ const runThrottleNetClear = lazyAction(() => import('../../commands/throttle.js'
 
 const throttleNetCommand: ArgusCommandDefinition = {
 	name: 'net',
-	description: 'Network throttling: latency, throughput caps, offline',
+	description: 'Network conditions: latency, throughput caps, offline, HTTP cache disable, service-worker bypass',
 	subcommands: [
 		{
 			name: 'set',
-			description: 'Throttle the page network until cleared (survives reloads, navigations, and re-attach)',
+			description: 'Set page network conditions until cleared (survives reloads, navigations, and re-attach)',
 			arguments: [{ flags: '[id]', description: 'Watcher ID' }],
 			options: [
 				{ flags: '--preset <name>', description: 'Named conditions: fast-4g, slow-4g, 3g, offline' },
 				{ flags: '--latency <ms>', description: 'Latency added to every request, in milliseconds' },
 				{ flags: '--down <kbps>', description: 'Download cap in kilobits per second' },
 				{ flags: '--up <kbps>', description: 'Upload cap in kilobits per second' },
+				{ flags: '--no-cache', description: 'Disable the HTTP cache (including CORS preflight cache)' },
+				{ flags: '--bypass-service-worker', description: 'Bypass service workers for network requests' },
 				jsonOption,
 			],
 			examples: [
 				'argus throttle net set app --preset slow-4g',
+				'argus throttle net set app --no-cache',
+				'argus throttle net set app --preset slow-4g --no-cache',
+				'argus throttle net set app --latency 300 --down 1500 --up 750 --no-cache --bypass-service-worker',
 				'argus throttle net set app --preset offline',
-				'argus throttle net set app --latency 300 --down 1500 --up 750',
 				'argus throttle net set app --preset 3g --latency 500     # preset with one value overridden',
 				'argus throttle net set app --preset fast-4g --json',
 			],
@@ -36,7 +40,7 @@ const throttleNetCommand: ArgusCommandDefinition = {
 		},
 		{
 			name: 'clear',
-			description: 'Restore normal network conditions',
+			description: 'Restore normal network conditions, HTTP caching, and service workers',
 			arguments: [{ flags: '[id]', description: 'Watcher ID' }],
 			options: [jsonOption],
 			examples: ['argus throttle net clear app', 'argus throttle net clear app --json'],
