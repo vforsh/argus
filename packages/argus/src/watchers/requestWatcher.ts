@@ -5,8 +5,9 @@ import type {
 	ArgusWatcherRequestResult,
 	ArgusWatcherRequestSuccess,
 } from '@vforsh/argus-plugin-api'
-import type { ErrorResponse, WatcherRecord, ApiResult } from '@vforsh/argus-core'
+import type { ErrorResponse, WatcherRecord, ApiResult, StatusResponse } from '@vforsh/argus-core'
 import {
+	delay,
 	buildWatcherUrl,
 	isArgusErrorCode,
 	isHttpResponseError,
@@ -133,6 +134,54 @@ export async function resolveWatcherOrExit(input: { id?: string }, output: Outpu
 	}
 	return { watcher: resolved.watcher }
 }
+
+/**
+ * Resolve a watcher that may still be starting: until `deadline`, an id the registry does not know yet
+ * and a registered watcher that has not attached to a target both count as "not yet".
+ *
+ * Agents started a watcher in the background and then hand-rolled `for … argus eval … sleep` loops
+ * because `wait` failed at once on `Watcher not found`. Other resolve errors (ambiguous id, broken
+ * registry) still fail at once.
+ *
+ * @param input Watcher id (or none, for the usual single-watcher resolution).
+ * @param deadline Epoch ms after which a missing or unattached watcher is reported.
+ * @returns The attached watcher, or null once the failure was written and the exit code set.
+ */
+export async function awaitWatcherOrExit(input: { id?: string }, deadline: number, output: Output): Promise<{ watcher: WatcherRecord } | null> {
+	const startedAt = Date.now()
+	for (;;) {
+		const resolved = await resolveWatcher(input)
+		if (!resolved.ok && resolved.code !== 'watcher_not_found') {
+			writeResolveError(resolved, output)
+			return null
+		}
+		// A control watcher is never attached by design; let the command report its own control-only error.
+		if (resolved.ok && (resolved.watcher.extensionRole === 'control' || (await isAttached(resolved.watcher, deadline)))) {
+			return { watcher: resolved.watcher }
+		}
+		if (Date.now() >= deadline) {
+			const waited = `${((Date.now() - startedAt) / 1000).toFixed(1)}s`
+			if (!resolved.ok) {
+				writeResolveError({ ...resolved, error: `${resolved.error} (waited ${waited})` }, output)
+				return null
+			}
+			writeWatcherFailure(output, {
+				message: `Watcher ${resolved.watcher.id} did not attach to a target within ${waited}. Check \`argus watcher status ${resolved.watcher.id}\`.`,
+				code: 'cdp_not_attached',
+				exitCode: 1,
+			})
+			return null
+		}
+		await delay(Math.min(250, Math.max(0, deadline - Date.now())))
+	}
+}
+
+/** One `/status` read, bounded by the wait's deadline; an unreachable or older watcher counts as not attached yet. */
+const isAttached = async (watcher: WatcherRecord, deadline: number): Promise<boolean> =>
+	fetchWatcherJson<StatusResponse>(watcher, { path: '/status', timeoutMs: Math.max(1, Math.min(1_000, deadline - Date.now())) }).then(
+		(status) => status.attached,
+		() => false,
+	)
 
 // ---------------------------------------------------------------------------
 // Error output

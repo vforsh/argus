@@ -122,6 +122,13 @@ argus wait app --file ./ready.js --arg level=10 --total-timeout 20s --out ./read
 argus wait app "window.data" --verbose --count 20
 ```
 
+A watcher that is still starting counts as "not yet" too: an id missing from the registry, or a watcher not yet attached to its target, is waited for inside `--total-timeout` (30s without one), then reported as `watcher_not_found` (exit 2) or `cdp_not_attached` (exit 1). Other resolve errors still fail at once.
+
+```bash
+argus watcher start --id phone --chrome-port 9335 --url game --type page --idle-exit 90m &   # background
+argus wait phone --global appctl --total-timeout 90s                                        # no sleep loop
+```
+
 Flags: `--interval`, `--count`, `--total-timeout` (wall clock), `--verbose` (print falsy and throwing iterations), `--fail-on-exception`, plus every other `eval` behavior flag. Without `--total-timeout`/`--count` a throwing expression polls forever. Exit codes: 0 truthy, 1 error/exhausted, 2 invalid args, 130 interrupted.
 
 A miss reports what the expression last returned or threw: human `Total timeout exceeded (10s) after 40 polls; last: false`; JSON `{ ok: false, error: { code: "wait_timeout" | "wait_exhausted" }, iterations, elapsedMs, last: { result, type } | { exception } }`.

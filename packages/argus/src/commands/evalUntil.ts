@@ -1,12 +1,12 @@
-import { isTruthyEvalResult, type EvalResponse } from '@vforsh/argus-core'
+import { isTruthyEvalResult, type EvalResponse, type WatcherRecord } from '@vforsh/argus-core'
 import { createOutput, type Output } from '../output/io.js'
-import { resolveWatcherOrExit } from '../watchers/requestWatcher.js'
+import { awaitWatcherOrExit } from '../watchers/requestWatcher.js'
 import { describeConditionReply, formatSeconds, summarizeConditionReply } from './conditionWait.js'
 import { pollEval, type EvalPollOutcome } from './evalPolling.js'
 import { createEvalEmitter, writeEvalSuccess } from './evalEmit.js'
 import { parseDurationFlagMs, parseEvalCommonFlags, prepareEvalExpression, type EvalCommonOptions } from './evalShared.js'
 import { validateEvalResultFileOptions } from './evalResultOutput.js'
-import { describeSettleMiss, parseSettleFlags, settlePage, type SettleFlags } from './settle.js'
+import { describeSettleMiss, parseSettleFlags, settlePage, type SettleFlags, type SettlePlan } from './settle.js'
 
 /** Options for the eval-until command. */
 export type EvalUntilOptions = EvalCommonOptions &
@@ -62,21 +62,6 @@ export const runEvalUntil = async (id: string | undefined, givenExpression: stri
 	const rawExpression = resolveWaitSugar(givenExpression, options, output)
 	if (rawExpression === null) return
 
-	if (options.settle) {
-		const settled = await runSettleStep(id, options, output, rawExpression == null && !options.file && !options.stdin)
-		if (settled === 'done') return
-	}
-
-	const prepared = await prepareEvalExpression(rawExpression, options, output)
-	if (prepared == null) {
-		process.exitCode = 2
-		return
-	}
-
-	const flags = parseEvalCommonFlags(options, output)
-	if (!flags) return
-	const pollIntervalMs = flags.intervalMs ?? 250
-
 	const totalTimeoutMs = parseDurationFlagMs(options.totalTimeout, '--total-timeout')
 	if (totalTimeoutMs.error) {
 		output.writeWarn(totalTimeoutMs.error)
@@ -84,16 +69,38 @@ export const runEvalUntil = async (id: string | undefined, givenExpression: stri
 		return
 	}
 
-	if (!validateEvalResultFileOptions(options, output)) {
+	// Settle-only waits (`--idle`, bare `--settle`) have no expression to prepare.
+	const settleOnly = options.settle === true && rawExpression == null && !options.file && !options.stdin
+	const prepared = settleOnly ? null : await prepareEvalExpression(rawExpression, options, output)
+	if (!settleOnly && prepared == null) {
+		process.exitCode = 2
 		return
 	}
 
-	const emitter = createEvalEmitter(options, output, flags.shaping)
+	const flags = parseEvalCommonFlags(options, output)
+	if (!flags) return
+	if (!validateEvalResultFileOptions(options, output)) return
+	const settlePlan = options.settle ? parseSettleFlags(options, output, true) : null
+	if (options.settle && !settlePlan) return
 
-	const resolved = await resolveWatcherOrExit({ id }, output)
+	// A watcher still starting (missing from the registry, or registered but not attached) is "not yet",
+	// inside the same --total-timeout budget; without one, a watcher gets WATCHER_START_BUDGET_MS to appear.
+	// Flags are checked first, so a usage error never waits for a watcher.
+	const startedAt = Date.now()
+	const resolved = await awaitWatcherOrExit({ id }, startedAt + (totalTimeoutMs.value ?? WATCHER_START_BUDGET_MS), output)
 	if (!resolved) return
-
 	const { watcher } = resolved
+
+	if (settlePlan) {
+		const settled = await runSettleStep(watcher, settlePlan, options, output, settleOnly)
+		if (settled === 'done') return
+	}
+	if (!prepared) return
+	// Whatever the watcher wait and settle used comes off the poll's wall-clock budget.
+	const remainingTotalMs = totalTimeoutMs.value == null ? undefined : Math.max(0, totalTimeoutMs.value - (Date.now() - startedAt))
+	const pollIntervalMs = flags.intervalMs ?? 250
+
+	const emitter = createEvalEmitter(options, output, flags.shaping)
 
 	const pollResult = await pollEval({
 		watcher,
@@ -110,7 +117,7 @@ export const runEvalUntil = async (id: string | undefined, givenExpression: stri
 		scenario: prepared.scenario,
 		intervalMs: pollIntervalMs,
 		count: flags.count,
-		totalTimeoutMs: totalTimeoutMs.value,
+		totalTimeoutMs: remainingTotalMs,
 		onResult: (response) => {
 			if (options.verbose && !isMatch(response)) {
 				writeEvalSuccess(response, options, output, true, flags.shaping)
@@ -151,6 +158,9 @@ export const runEvalUntil = async (id: string | undefined, givenExpression: stri
 	}
 }
 
+/** How long `wait` waits for a missing or unattached watcher when no --total-timeout is given. */
+const WATCHER_START_BUDGET_MS = 30_000
+
 const isMatch = (response: EvalResponse): boolean => !response.exception && isTruthyEvalResult(response)
 
 /**
@@ -189,14 +199,14 @@ const writeUntilMiss = (
  * Alone it is the whole wait, so a page that never settles fails it (`wait_timeout`); before an
  * expression it is a best-effort warm-up and a miss only warns.
  */
-const runSettleStep = async (id: string | undefined, options: EvalUntilOptions, output: Output, settleOnly: boolean): Promise<'done' | 'continue'> => {
-	const plan = parseSettleFlags(options, output, true)
-	if (!plan) return 'done'
-
-	const resolved = await resolveWatcherOrExit({ id }, output)
-	if (!resolved) return 'done'
-
-	const outcome = await settlePage(resolved.watcher, plan, Date.now())
+const runSettleStep = async (
+	watcher: WatcherRecord,
+	plan: SettlePlan,
+	options: EvalUntilOptions,
+	output: Output,
+	settleOnly: boolean,
+): Promise<'done' | 'continue'> => {
+	const outcome = await settlePage(watcher, plan, Date.now())
 	if (!settleOnly) {
 		if (!outcome.settled) output.writeWarn(`${describeSettleMiss(plan, outcome)}; polling anyway`)
 		return 'continue'

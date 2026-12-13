@@ -96,6 +96,7 @@ Never use `argus start`, `--profile temp`, or headless for a flow that needs the
 - `--settle`: document loaded, no open request for 500ms, then the app's optional `window.__argus.settle()` hook (return `false` for "not yet") and two frames. Navigations settle by default (`--no-settle` opts out). Best effort: a miss warns and continues (`settle.settled: false`, exit 0). `--settle-timeout` (default 10s).
 - `--until <expr>`: truthy page expression (throws count as "not yet"); `--until-timeout` (default 15s). A miss exits 1 with `wait_timeout`, `lastState`, and the last value — after an action the action already ran, so don't blindly repeat it. Polls never match the document a navigation left.
 - `argus wait`: `--global a.b.c` (dotted path truthy), `--gone <selector>`, `--idle` (= `--settle`), or an expression; `--total-timeout`, `--fail-on-exception`.
+- `argus wait` also waits for the watcher itself: an id not registered yet, or registered but not attached, is "not yet" (inside `--total-timeout`, else 30s). After a background `watcher start` / `start --detach`, `argus wait app --global appctl --total-timeout 60s` replaces any `for … argus eval … sleep` loop.
 - Apps with their own idle signal expose it once: `window.__argus = { settle: () => store.idle() }`.
 - `eval` prints a stderr `hint:` before its result when it sees `setTimeout`/`new Promise` polling or a multi-key `JSON.stringify({…})`; each hint shows at most once per 30 min (`ARGUS_NO_HINTS=1` silences hints).
 
