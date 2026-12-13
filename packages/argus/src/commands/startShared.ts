@@ -99,11 +99,18 @@ export const resolveWatcherLifecycle = (
 	}
 }
 
+/**
+ * Turn a startup URL into one Chrome can open: a bare `host[:port]/path` gets `http://`, anything that already
+ * names a scheme (`https://`, `file://`, `chrome://`, `about:blank`, `data:`) is kept as is.
+ * `localhost:3000` has no `//`, so it still counts as a bare host, not a `localhost:` scheme.
+ * @param value URL from `--url` or a watcher's `match.url`.
+ * @returns The URL to open, or null when none was given.
+ */
 export const normalizeHttpUrl = (value?: string | null): string | null => {
 	if (!value) {
 		return null
 	}
-	if (value.startsWith('http://') || value.startsWith('https://')) {
+	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^(about|data|blob|javascript):/i.test(value)) {
 		return value
 	}
 	return `http://${value}`
