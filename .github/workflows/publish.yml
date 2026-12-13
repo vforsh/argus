@@ -35,7 +35,7 @@ jobs:
             - run: bun install --frozen-lockfile
 
             - name: Build # the CLI bundles the extension into dist/extension
-              run: npm run build:extension && npm run build:packages
+              run: npm run build:packages # builds core first; its bundle step then builds the extension
 
             - name: Publish versions missing from the registry
               run: |
@@ -46,5 +46,6 @@ jobs:
                           echo "skip $name@$ver"
                       else
                           (cd "$d" && npm publish --access public)
+                          echo "published $name@$ver"
                       fi
                   done
