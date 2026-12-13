@@ -101,6 +101,7 @@ Root `package.json` and `packages/*/package.json` are authoritative.
 - **Merging**: `wt merge`'s fallback "Squash commits from …" message fails commitlint. Squash yourself, then let Worktrunk fast-forward: `base=$(git merge-base main HEAD) && git reset --soft "$base" && git add -A && git commit -m "feat: <summary>" && wt merge --no-commit -y`.
 - **Plan files**: if a worktree was created from a plan file, delete it before merging (no confirmation needed).
 - **Publishing**: before `npm publish`, check `npm view <pkg> version`. If the repo version already exists, bump and commit first.
+- **After publishing**: wait until `npm view @vforsh/argus version` shows the new version, then reinstall on both machines (`bun add -g @vforsh/argus@latest`, and the same over `ssh macbook`) and check `argus --version`. The skill symlink documents the repo version at once, so a stale global install turns every new flag into `unknown option` for agents (0.5.44 stayed installed through three releases). If the extension changed, reload the unpacked extension in Chrome.
 - **Internal ranges**: a package's range on another workspace package must start at that package's current version (`^<version>`); `check:workspace-deps` enforces it. No `workspace:` ranges: `npm publish` ships them unrewritten.
 - **Extension release asset**: `.github/workflows/release-extension.yml` attaches the extension zip when a GitHub release is published.
 

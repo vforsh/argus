@@ -97,6 +97,7 @@ Never use `argus start`, `--profile temp`, or headless for a flow that needs the
 - `--until <expr>`: truthy page expression (throws count as "not yet"); `--until-timeout` (default 15s). A miss exits 1 with `wait_timeout`, `lastState`, and the last value — after an action the action already ran, so don't blindly repeat it. Polls never match the document a navigation left.
 - `argus wait`: `--global a.b.c` (dotted path truthy), `--gone <selector>`, `--idle` (= `--settle`), or an expression; `--total-timeout`, `--fail-on-exception`.
 - `argus wait` also waits for the watcher itself: an id not registered yet, or registered but not attached, is "not yet" (inside `--total-timeout`, else 30s). After a background `watcher start` / `start --detach`, `argus wait app --global appctl --total-timeout 60s` replaces any `for … argus eval … sleep` loop.
+- Seen sleeps that need nothing: after `reload`/`goto` (both settle by default); after `eval 'location.href=…'` (use `argus goto app <url>`, which waits for the new document); between `click`/`drag`/`keydown` and the next read (put `--until "<state>"` on the action). Canvas apps with no DOM signal expose one: `window.__argus = { settle: () => game.isIdle() }`, then `--settle`.
 - Apps with their own idle signal expose it once: `window.__argus = { settle: () => store.idle() }`.
 - `eval` prints a stderr `hint:` before its result when it sees `setTimeout`/`new Promise` polling or a multi-key `JSON.stringify({…})`; each hint shows at most once per 30 min (`ARGUS_NO_HINTS=1` silences hints).
 
