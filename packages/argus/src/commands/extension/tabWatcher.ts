@@ -114,6 +114,15 @@ const normalizeOpenUrl = (value: string): string => {
 	return `${local ? 'http' : 'https'}://${trimmed}`
 }
 
+/**
+ * The flag that picks one browser for `--open`, spelled so it can be pasted: `--browser codex` when the
+ * browser has a label, else `--id extension-control`.
+ *
+ * Argus does not guess the browser itself: a label can sit on the user's own Chrome as easily as on an
+ * agent's, and opening in the wrong one uses that profile's cookies (rejected in review).
+ */
+const formatOpenChoice = (group: BrowserTabGroup): string => (group.label ? `--browser ${group.label}` : `--id ${group.control.id}`)
+
 /** Several browsers matched (or none did and `--open` cannot guess where to open). */
 const writeGroupedFailure = (output: Output, groups: BrowserTabGroup[], openUrl: string | null): void => {
 	const withTabs = groups.filter((group) => group.tabs.length > 0)
@@ -122,7 +131,7 @@ const writeGroupedFailure = (output: Output, groups: BrowserTabGroup[], openUrl:
 		withTabs.length > 1
 			? `Matching tabs are open in ${withTabs.length} browsers (${withTabs.map(formatBrowserGroupName).join(', ')}). Pass --id <controlWatcherId> or --browser <label>, or --tab <tabId>.`
 			: openUrl
-				? `No matching tab in any live browser (${names}). Pass --id <controlWatcherId> or --browser <label> to choose where to open ${openUrl}.`
+				? `No matching tab in any live browser, so ${openUrl} needs a browser to open in: ${groups.map(formatOpenChoice).join(' or ')}.`
 				: `No extension tab matched in any live browser (${names}).`
 	const hints = groups.flatMap((group) =>
 		group.error

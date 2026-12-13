@@ -193,8 +193,8 @@ const OPEN_TAB_LOAD_TIMEOUT_MS = 12_000
 
 async function openTabFromControl(url: string): Promise<TabActionResult> {
 	try {
-		const created = await chrome.tabs.create({ url, active: true })
-		if (created.id === undefined) {
+		const created = await createTabInAnyWindow(url)
+		if (created?.id === undefined) {
 			return { ok: false, error: `Chrome did not report an id for the tab opened at ${url}` }
 		}
 		await waitForTabLoad(created.id, OPEN_TAB_LOAD_TIMEOUT_MS)
@@ -208,6 +208,23 @@ async function openTabFromControl(url: string): Promise<TabActionResult> {
 	} catch (error) {
 		return { ok: false, error: formatError(error) }
 	}
+}
+
+/**
+ * Open `url` in a new tab, or in a new window when the browser has none.
+ *
+ * Chrome on macOS keeps running with every window closed; `chrome.tabs.create` then rejects with
+ * "No current window", which failed `argus ext use --open` outright.
+ */
+async function createTabInAnyWindow(url: string): Promise<chrome.tabs.Tab | undefined> {
+	// An explicit window id: without one Chrome uses its current window, which may be a popup or app window.
+	const windows = await chrome.windows.getAll({ windowTypes: ['normal'] })
+	const target = windows.find((window) => window.focused) ?? windows[0]
+	if (target?.id !== undefined) {
+		return chrome.tabs.create({ url, active: true, windowId: target.id })
+	}
+	const window = await chrome.windows.create({ url, focused: true })
+	return window?.tabs?.[0]
 }
 
 function waitForTabLoad(tabId: number, timeoutMs: number): Promise<void> {
