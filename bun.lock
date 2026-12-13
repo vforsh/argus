@@ -16,7 +16,7 @@
     },
     "packages/argus": {
       "name": "@vforsh/argus",
-      "version": "0.5.47",
+      "version": "0.5.48",
       "bin": {
         "argus": "dist/argus.js",
       },
@@ -43,7 +43,7 @@
     },
     "packages/argus-extension": {
       "name": "@vforsh/argus-extension",
-      "version": "0.2.10",
+      "version": "0.2.11",
       "devDependencies": {
         "@types/chrome": "^0.3.10",
         "@vforsh/argus-core": "^0.5.28",
