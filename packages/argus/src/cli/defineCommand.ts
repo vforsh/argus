@@ -69,8 +69,9 @@ export const defineCommand = (parent: Command, definition: ArgusCommandDefinitio
 			addOption(command, option)
 		}
 	}
-	if (definition.examples && definition.examples.length > 0) {
-		command.addHelpText('after', formatExamples(definition.examples))
+	const examples = definition.examples?.length ? definition.examples : groupExamples(definition)
+	if (examples.length > 0) {
+		command.addHelpText('after', formatExamples(examples))
 	}
 
 	definition.configure?.(command)
@@ -230,5 +231,20 @@ const addOption = (command: Command, option: ArgusCommandOption): void => {
 	}
 	command.option(option.flags, option.description, option.defaultValue)
 }
+
+/**
+ * Examples for a group (`throttle`, `net mock`, `page emulation`) that declares none: the first example
+ * of each visible subcommand, nested groups included, capped at GROUP_EXAMPLE_LIMIT.
+ *
+ * A group's help used to list only subcommand names, so agents ran `--help` twice (group, then leaf)
+ * before the first real call; this makes the group page enough for the common case.
+ */
+const groupExamples = (definition: ArgusCommandDefinition): readonly string[] =>
+	(definition.subcommands ?? [])
+		.filter((subcommand) => !subcommand.hidden)
+		.flatMap((subcommand) => (subcommand.examples?.length ? subcommand.examples : groupExamples(subcommand)).slice(0, 1))
+		.slice(0, GROUP_EXAMPLE_LIMIT)
+
+const GROUP_EXAMPLE_LIMIT = 8
 
 const formatExamples = (examples: readonly string[]): string => `\nExamples:\n${examples.map((example) => `  $ ${example}`).join('\n')}\n`

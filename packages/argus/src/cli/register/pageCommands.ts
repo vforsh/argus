@@ -164,11 +164,15 @@ export const emulationSetCommand: ArgusCommandDefinition = {
 		{ flags: '--ua <string>', description: 'Override user-agent string' },
 		jsonOption,
 	],
+	examples: [
+		'argus page emulation set app --device iphone-14',
+		'argus page emulation set app --width 390 --height 844 --dpr 2 --mobile --touch',
+		'argus page emulation set app --width 1600 --height 900',
+		'argus page emulation set app --device pixel-7 --width 500',
+		'argus page emu set app --device desktop-1440',
+	],
 	configure: (command) => {
-		command.addHelpText(
-			'after',
-			`\nExamples:\n  $ argus page emulation set app --device iphone-14\n  $ argus page emulation set app --width 1600 --height 900\n  $ argus page emulation set app --device pixel-7 --width 500\n  $ argus page emu set app --device desktop-1440\n\nAvailable devices: ${presetList}\n`,
-		)
+		command.addHelpText('after', `\nAvailable devices: ${presetList}\n`)
 	},
 	action: async (id, options) => {
 		if (!foldViewportFlag(options)) return
